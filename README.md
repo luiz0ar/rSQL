@@ -7,7 +7,7 @@
 
   <p>
     A fast, lightweight, keyboard-first desktop SQL client built with Rust, Tauri 2, and React 19.<br />
-    Connect to <strong>MySQL</strong>, <strong>PostgreSQL</strong>, and <strong>SQL Server</strong> on Windows, macOS, and Linux — with zero telemetry and no Electron bloat.
+    Native multi-engine support on Windows, macOS, and Linux — with zero telemetry and no Electron bloat.
   </p>
 
   <p>
@@ -21,14 +21,27 @@
   </p>
 
   <p>
+    <a href="#supported-databases">Databases</a> &middot;
     <a href="#download--install">Download</a> &middot;
     <a href="#features">Features</a> &middot;
-    <a href="#supported-databases">Databases</a> &middot;
     <a href="#keyboard-shortcuts">Shortcuts</a> &middot;
     <a href="#security--privacy">Security &amp; Privacy</a> &middot;
     <a href="#building-from-source">Build from Source</a>
   </p>
 </div>
+
+---
+
+## Supported Databases
+
+rSQL connects natively to the following relational databases using pure async Rust drivers:
+
+| Database | Default Port | SQL Dialect | TLS / SSL | Query Cancellation |
+| :--- | :---: | :--- | :--- | :--- |
+| **MySQL 8+** | `3306` | CodeMirror MySQL | `native-tls` (cert + hostname verified) | Out-of-band `KILL QUERY` |
+| **MariaDB** | `3306` | CodeMirror MariaSQL | `native-tls` (cert + hostname verified) | Out-of-band `KILL QUERY` |
+| **PostgreSQL 17+** | `5432` | CodeMirror PostgreSQL | `postgres-native-tls` (cert + hostname verified) | Native `CancelToken` |
+| **SQL Server (TDS 7.3+)** | `1433` | CodeMirror MSSQL | `native-tls` (cert + hostname verified) | Native TDS cancel / disconnect |
 
 ---
 
@@ -50,22 +63,13 @@ Pre-built native installers are published on [**GitHub Releases**](https://githu
 
 ## Features
 
-- **Multi-Engine Native Rust Drivers** — First-class support for **MySQL 8+**, **PostgreSQL**, and **SQL Server** powered by native async Rust crates (`mysql_async`, `tokio-postgres`, `tiberius-ng`) with engine-specific CodeMirror 6 SQL dialects, identifier quoting, and default ports.
+- **Multi-Engine Native Rust Drivers** — Powered by native async Rust crates (`mysql_async`, `tokio-postgres`, `tiberius-ng`) with engine-specific CodeMirror 6 SQL dialects, identifier quoting, and default ports (see [Supported Databases](#supported-databases)).
+- **Import from Third-Party Tools** — Migrate existing server configurations in seconds from **DBeaver**, **DataGrip**, **HeidiSQL**, **Beekeeper Studio**, **pgAdmin 4**, **MySQL Workbench**, or Connection URLs / `.env` via file upload or paste, with fail-fast engine validation and automatic duplicate detection.
 - **Dual-Session Isolation** — Your active SQL session (transactions, temporary tables, session variables) is strictly isolated from a separate stateless metadata session used for schema browsing and table previews, so exploring tables never blocks or interferes with running queries.
 - **Fast Virtualized Result Grid & Safe Truncation** — Smooth TanStack Virtual grid with resizable columns, dimmed `NULL` badges visually distinct from empty strings, uppercase `0x...` hex rendering for binary columns, automatic 1,000-row cap to keep memory bounded, and instant query cancellation (`Esc`).
 - **Schema Explorer & Multi-Tab Workspace** — Collapsible, resizable sidebar to inspect databases/schemas, tables, views, row estimates, **Data** previews, and **Structure** views (columns, `PRI`/`UNI`/`MUL` keys, defaults, indexes) across simultaneous tabs alongside free SQL query tabs.
 - **OS-Native Credential Storage & Strict TLS** — Connection metadata is stored locally without passwords; secrets live exclusively in your OS keychain (Windows Credential Manager, macOS Keychain, Linux Secret Service) and `secrecy::SecretString` in memory. Enabling **Use SSL** enforces certificate and hostname validation with zero plaintext fallback.
 - **Zero Telemetry & Keyboard-First UX** — 100% offline-first desktop app with no analytics or external calls, a built-in Command Palette (`Ctrl+K`), Shortcut Reference (`F1`), and automatic OS light/dark theme sync (`Ctrl+Shift+L`).
-
----
-
-## Supported Databases
-
-| Engine | Default Port | SQL Dialect | TLS / SSL | Query Cancellation |
-| :--- | :---: | :--- | :--- | :--- |
-| **MySQL 8+** | `3306` | CodeMirror MySQL | `native-tls` (cert + hostname verified) | Out-of-band `KILL QUERY` |
-| **PostgreSQL 17+** | `5432` | CodeMirror PostgreSQL | `postgres-native-tls` (cert + hostname verified) | Native `CancelToken` |
-| **SQL Server (TDS 7.3+)** | `1433` | CodeMirror MSSQL | `native-tls` (cert + hostname verified) | Native TDS cancel / disconnect |
 
 ---
 
@@ -102,8 +106,8 @@ Read our full policies in [**SECURITY.md**](SECURITY.md) and [**PRIVACY.md**](PR
 ## Architecture
 
 ```text
-├── crates/db-core/     # Pure Rust database engine core (MySQL, PostgreSQL, SQL Server)
-├── src-tauri/          # Thin Tauri 2 desktop shell, OS keyring storage, IPC commands
+├── crates/db-core/     # Pure Rust database engine core (MySQL, MariaDB, PostgreSQL, SQL Server)
+├── src-tauri/          # Thin Tauri 2 desktop shell, OS keyring storage, third-party importers, IPC commands
 ├── src/                # React 19 + TypeScript UI (hooks/, components/, lib/, types/)
 ├── docker/             # Pre-seeded fixtures for MySQL 8.4, PostgreSQL 17, SQL Server 2022
 ├── scripts/            # dev.ps1 (Docker), gen-certs.ps1 (TLS), check.ps1 (all quality gates)

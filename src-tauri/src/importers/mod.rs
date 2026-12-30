@@ -43,7 +43,7 @@ pub enum ImportError {
     InputTooLarge,
 
     #[error(
-        "Unsupported database engine \"{engine}\". rSQL currently supports MySQL, PostgreSQL, and SQL Server."
+        "Unsupported database engine \"{engine}\". rSQL currently supports MySQL, MariaDB, PostgreSQL, and SQL Server."
     )]
     UnsupportedEngine { engine: String },
 
@@ -197,19 +197,16 @@ pub fn resolve_supported_engine(raw: &str) -> Result<DatabaseEngine, ImportError
 
     let normalized = trimmed.to_ascii_lowercase();
 
+    if matches!(normalized.as_str(), "mariadb" | "maria" | "jdbc:mariadb")
+        || normalized.contains("mariadb")
+    {
+        return Ok(DatabaseEngine::MariaDb);
+    }
+
     if matches!(
         normalized.as_str(),
-        "mysql"
-            | "mysql8"
-            | "mysql5"
-            | "mysql.8"
-            | "mariadb"
-            | "maria"
-            | "tidb"
-            | "jdbc:mysql"
-            | "jdbc:mariadb"
+        "mysql" | "mysql8" | "mysql5" | "mysql.8" | "tidb" | "jdbc:mysql"
     ) || normalized.contains("mysql")
-        || normalized.contains("mariadb")
     {
         return Ok(DatabaseEngine::MySql);
     }
@@ -258,7 +255,7 @@ pub fn resolve_supported_engine(raw: &str) -> Result<DatabaseEngine, ImportError
 #[must_use]
 pub const fn default_port_for(engine: DatabaseEngine) -> u16 {
     match engine {
-        DatabaseEngine::MySql => 3306,
+        DatabaseEngine::MySql | DatabaseEngine::MariaDb => 3306,
         DatabaseEngine::Postgres => 5432,
         DatabaseEngine::Mssql => 1433,
     }
@@ -387,6 +384,7 @@ pub(crate) fn clean_optional(value: Option<&str>) -> Option<String> {
 pub(crate) fn fallback_name(engine: DatabaseEngine, host: &str, database: Option<&str>) -> String {
     let prefix = match engine {
         DatabaseEngine::MySql => "MySQL",
+        DatabaseEngine::MariaDb => "MariaDB",
         DatabaseEngine::Postgres => "PostgreSQL",
         DatabaseEngine::Mssql => "SQL Server",
     };
@@ -415,7 +413,7 @@ mod tests {
         assert_eq!(resolve_supported_engine("mysql"), Ok(DatabaseEngine::MySql));
         assert_eq!(
             resolve_supported_engine("MariaDB"),
-            Ok(DatabaseEngine::MySql)
+            Ok(DatabaseEngine::MariaDb)
         );
         assert_eq!(
             resolve_supported_engine("postgresql"),

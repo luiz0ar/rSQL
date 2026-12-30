@@ -17,12 +17,13 @@ export function defaultPortForEngine(engine: DatabaseEngine): number {
     case "mssql":
       return DEFAULT_MSSQL_PORT;
     case "mysql":
+    case "mariadb":
       return DEFAULT_MYSQL_PORT;
   }
 }
 
 export const connectionFormSchema = z.object({
-  engine: z.enum(["mysql", "postgres", "mssql"]).default("mysql"),
+  engine: z.enum(["mysql", "mariadb", "postgres", "mssql"]).default("mysql"),
   name: z.string().trim().min(1, "Name is required"),
   host: z.string().trim().min(1, "Host is required"),
   port: z.coerce

@@ -1,7 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
-import { MSSQL, MySQL, PostgreSQL, sql } from "@codemirror/lang-sql";
+import { MSSQL, MariaSQL, MySQL, PostgreSQL, sql } from "@codemirror/lang-sql";
 import { Compartment, EditorState, Prec } from "@codemirror/state";
 import {
   EditorView,
@@ -91,6 +91,8 @@ function dialectForEngine(engine: DatabaseEngine) {
       return PostgreSQL;
     case "mssql":
       return MSSQL;
+    case "mariadb":
+      return MariaSQL;
     case "mysql":
       return MySQL;
   }

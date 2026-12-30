@@ -40,7 +40,7 @@ impl Session {
     pub async fn connect(config: ConnectionConfig) -> Result<Self, DbError> {
         config.validate()?;
         match config.engine {
-            DatabaseEngine::MySql => Self::connect_mysql(config).await,
+            DatabaseEngine::MySql | DatabaseEngine::MariaDb => Self::connect_mysql(config).await,
             DatabaseEngine::Postgres => {
                 let pg = PostgresSession::connect(&config).await?;
                 Ok(Self {

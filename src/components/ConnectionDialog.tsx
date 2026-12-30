@@ -232,6 +232,7 @@ export function ConnectionDialog({
                       onValueChange={(nextValue) => {
                         if (
                           nextValue !== "mysql" &&
+                          nextValue !== "mariadb" &&
                           nextValue !== "postgres" &&
                           nextValue !== "mssql"
                         ) {
@@ -279,13 +280,6 @@ export function ConnectionDialog({
               <Label htmlFor="conn-name">Name</Label>
               <Input
                 id="conn-name"
-                placeholder={
-                  selectedEngine === "postgres"
-                    ? "Local PostgreSQL"
-                    : selectedEngine === "mssql"
-                      ? "Local SQL Server"
-                      : "Local MySQL"
-                }
                 autoComplete="off"
                 aria-invalid={Boolean(errors.name)}
                 aria-describedby={errors.name ? "conn-name-error" : undefined}
@@ -353,13 +347,6 @@ export function ConnectionDialog({
                 <Label htmlFor="conn-user">User</Label>
                 <Input
                   id="conn-user"
-                  placeholder={
-                    selectedEngine === "postgres"
-                      ? "postgres"
-                      : selectedEngine === "mssql"
-                        ? "sa"
-                        : "root"
-                  }
                   autoComplete="off"
                   aria-invalid={Boolean(errors.user)}
                   aria-describedby={errors.user ? "conn-user-error" : undefined}
@@ -394,7 +381,6 @@ export function ConnectionDialog({
               <Label htmlFor="conn-database">Database (optional)</Label>
               <Input
                 id="conn-database"
-                placeholder="rsql_test"
                 autoComplete="off"
                 {...register("database")}
               />

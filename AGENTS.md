@@ -1,11 +1,11 @@
 # AGENTS.md
 
 ## Overview
-rSQL: a lightweight cross-platform desktop client (Windows, macOS, Linux) to connect to MySQL, PostgreSQL, and SQL Server instances, write SQL, run it and see the result. Full specification in [SPEC.md](SPEC.md).
+rSQL: a lightweight cross-platform desktop client (Windows, macOS, Linux) to connect to MySQL, MariaDB, PostgreSQL, and SQL Server instances, write SQL, run it and see the result. Full specification in [SPEC.md](SPEC.md).
 
 ## Stack
-- Desktop: Tauri 2 (`src-tauri`, v2.13). Frontend: React 19, TypeScript (strict), Vite 6, Tailwind CSS v4, shadcn/ui (`base-nova` / `@base-ui/react`), CodeMirror 6 (`MySQL`, `PostgreSQL` & `MSSQL` dialects), TanStack Virtual, React Hook Form + Zod.
-- Core: Rust crate `db-core` (no UI dependency), `mysql_async` 0.37 (`minimal-rust`, `native-tls-tls`), `tokio-postgres` 0.7 + `postgres-native-tls` 0.5, `tiberius-ng` 0.14 (`native-tls`, `tds73`, `chrono`, `rust_decimal`), Tokio.
+- Desktop: Tauri 2 (`src-tauri`, v2.13). Frontend: React 19, TypeScript (strict), Vite 6, Tailwind CSS v4, shadcn/ui (`base-nova` / `@base-ui/react`), CodeMirror 6 (`MySQL`, `MariaSQL`, `PostgreSQL` & `MSSQL` dialects), TanStack Virtual, React Hook Form + Zod.
+- Core: Rust crate `db-core` (no UI dependency), `mysql_async` 0.37 (`minimal-rust`, `native-tls-tls`), `tokio-postgres` 0.7 + `postgres-native-tls` 0.5, `tiberius-ng` 0.14 (`native-tls`, `tds73`, `time`, `rust_decimal`), Tokio.
 - Passwords: `secrecy` in memory; `keyring` v3 (`windows-native`, `apple-native`, `sync-secret-service`) in `src-tauri/src/storage.rs`.
 - Rust edition 2024, `stable` toolchain (`rustc 1.101.0`) pinned in `rust-toolchain.toml`.
 - JS/TS: **pnpm** (`12.31.0`, package manager) and **bun** (`1.5.0`, runtime; no `node` on PATH).
@@ -67,7 +67,7 @@ cargo run -p db-core --example run_sql -- "SELECT * FROM users"
 
 ## Tests
 - Rust: 26 `db-core` unit + 38 `db-core` integration (`execute.rs` + `schema.rs` against Docker MySQL 3307, `postgres.rs` against Docker PostgreSQL 5433, `mssql.rs` against Docker SQL Server 1434, fail loudly if down) + 34 `src-tauri` unit/storage/importer tests (fail-fast engine check across 7 third-party formats, batch import + rollback, and real OS keychain round-trip).
-- Frontend: 48 Vitest tests across 13 suites (`connectionSchema`, `sqlStatement`, `useTheme`, `RsqlLogo`, `TopBar`, `TabBar`, `SchemaSidebar`, `TableStructureView`, `ResultPane`, `CommandPalette`, `ConnectionDialog`, `ImportConnectionsDialog`, `App` — all UI suites verified with `vitest-axe`).
+- Frontend: 49 Vitest tests across 13 suites (`connectionSchema`, `sqlStatement`, `useTheme`, `RsqlLogo`, `TopBar`, `TabBar`, `SchemaSidebar`, `TableStructureView`, `ResultPane`, `CommandPalette`, `ConnectionDialog`, `ImportConnectionsDialog`, `App` — all UI suites verified with `vitest-axe`).
 - TDD flow: failing test first, then the smallest change that passes.
 
 ## Security

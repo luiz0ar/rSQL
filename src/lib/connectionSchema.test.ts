@@ -45,6 +45,22 @@ describe("connectionFormSchema", () => {
     expect(toSaveConnectionInput(parsed).useSsl).toBe(true);
   });
 
+  it("supports mariadb engine", () => {
+    const parsed = connectionFormSchema.parse({
+      engine: "mariadb",
+      name: "Local MariaDB",
+      host: "localhost",
+      port: 3306,
+      user: "root",
+      password: "secret",
+      database: "app",
+      useSsl: false,
+    });
+
+    expect(toSaveConnectionInput(parsed).engine).toBe("mariadb");
+    expect(toSaveConnectionInput(parsed).port).toBe(3306);
+  });
+
   it("supports mssql engine", () => {
     const parsed = connectionFormSchema.parse({
       engine: "mssql",

@@ -21,6 +21,7 @@ pub const DEFAULT_MSSQL_PORT: u16 = 1433;
 pub enum DatabaseEngine {
     #[default]
     MySql,
+    MariaDb,
     Postgres,
     Mssql,
 }
@@ -30,7 +31,7 @@ impl DatabaseEngine {
     #[must_use]
     pub const fn default_port(self) -> u16 {
         match self {
-            Self::MySql => DEFAULT_PORT,
+            Self::MySql | Self::MariaDb => DEFAULT_PORT,
             Self::Postgres => DEFAULT_POSTGRES_PORT,
             Self::Mssql => DEFAULT_MSSQL_PORT,
         }

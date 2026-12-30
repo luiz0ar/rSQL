@@ -242,6 +242,7 @@ export function App() {
         {activeTab?.kind === "table" ? (
           <TableTabView
             tab={activeTab}
+            engine={activeConnection?.engine ?? "mysql"}
             isConnected={Boolean(activeConnection)}
             isBusy={isRunning}
             onChangeView={(view) => setTableTabView(activeTab.id, view)}
@@ -256,6 +257,7 @@ export function App() {
                 key={activeTab.id}
                 ref={editorRef}
                 value={activeTab.sql}
+                engine={activeConnection?.engine ?? "mysql"}
                 resolvedTheme={resolvedTheme}
                 onChange={setActiveQuerySql}
                 onRun={(selectedOrAll) => void runQuery(selectedOrAll)}

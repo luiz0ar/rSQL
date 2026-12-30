@@ -1,6 +1,5 @@
 import {
   Code2,
-  Database,
   FilePlus2,
   Keyboard,
   Monitor,
@@ -13,6 +12,7 @@ import {
   Sun,
   X,
 } from "lucide-react";
+import { DatabaseIcon } from "@/components/DatabaseIcon";
 import {
   Command,
   CommandDialog,
@@ -143,12 +143,12 @@ export function CommandPalette({
             {connections.map((conn) => (
               <CommandItem
                 key={conn.id}
-                value={`connect ${conn.name} ${conn.host}:${conn.port}`}
+                value={`connect ${conn.engine} ${conn.name} ${conn.host}:${conn.port}`}
                 data-checked={conn.id === activeConnectionId ? "true" : undefined}
                 disabled={isRunning}
                 onSelect={() => runAndClose(() => onSelectConnection(conn.id))}
               >
-                <Database className="size-4" aria-hidden="true" />
+                <DatabaseIcon engine={conn.engine} className="size-4 shrink-0" />
                 <span className="truncate">{conn.name}</span>
                 <span className="ml-auto font-mono text-[11px] text-muted-foreground">
                   {conn.host}:{conn.port}

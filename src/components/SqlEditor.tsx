@@ -1,7 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
-import { MySQL, sql } from "@codemirror/lang-sql";
+import { MySQL, PostgreSQL, sql } from "@codemirror/lang-sql";
 import { Compartment, EditorState, Prec } from "@codemirror/state";
 import {
   EditorView,
@@ -12,6 +12,7 @@ import {
 import { tags } from "@lezer/highlight";
 import type { ResolvedTheme } from "@/hooks/useTheme";
 import { extractStatementAtCursor } from "@/lib/sqlStatement";
+import type { DatabaseEngine } from "@/types/db";
 
 export type SqlEditorHandle = {
   focus: () => void;
@@ -20,6 +21,7 @@ export type SqlEditorHandle = {
 type SqlEditorProps = {
   ref?: Ref<SqlEditorHandle>;
   value: string;
+  engine?: DatabaseEngine;
   resolvedTheme: ResolvedTheme;
   onChange: (value: string) => void;
   onRun: (sqlToRun: string) => void;
@@ -94,6 +96,7 @@ function getStatementToRun(view: EditorView): string {
 export function SqlEditor({
   ref,
   value,
+  engine = "mysql",
   resolvedTheme,
   onChange,
   onRun,
@@ -101,7 +104,9 @@ export function SqlEditor({
   const containerRef = useRef<HTMLElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const highlightCompartmentRef = useRef(new Compartment());
+  const dialectCompartmentRef = useRef(new Compartment());
   const initialValueRef = useRef(value);
+  const initialEngineRef = useRef(engine);
   const initialThemeRef = useRef(resolvedTheme);
   const onChangeRef = useRef(onChange);
   const onRunRef = useRef(onRun);
@@ -139,7 +144,11 @@ export function SqlEditor({
         lineNumbers(),
         highlightActiveLine(),
         history(),
-        sql({ dialect: MySQL }),
+        dialectCompartmentRef.current.of(
+          sql({
+            dialect: initialEngineRef.current === "postgres" ? PostgreSQL : MySQL,
+          })
+        ),
         runKeymap,
         keymap.of([...defaultKeymap, ...historyKeymap]),
         editorTheme,
@@ -172,6 +181,16 @@ export function SqlEditor({
       ),
     });
   }, [resolvedTheme]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: dialectCompartmentRef.current.reconfigure(
+        sql({ dialect: engine === "postgres" ? PostgreSQL : MySQL })
+      ),
+    });
+  }, [engine]);
 
   useEffect(() => {
     const view = viewRef.current;

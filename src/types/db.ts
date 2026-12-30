@@ -1,3 +1,5 @@
+export type DatabaseEngine = "mysql" | "postgres";
+
 export type QueryResult = {
   columns: string[];
   rows: (string | null)[][];
@@ -13,6 +15,7 @@ export type AppError = {
 
 export type ConnectionSummary = {
   id: string;
+  engine: DatabaseEngine;
   name: string;
   host: string;
   port: number;
@@ -22,6 +25,7 @@ export type ConnectionSummary = {
 };
 
 export type SaveConnectionInput = {
+  engine: DatabaseEngine;
   name: string;
   host: string;
   port: number;
@@ -33,6 +37,7 @@ export type SaveConnectionInput = {
 
 export type UpdateConnectionInput = {
   id: string;
+  engine: DatabaseEngine;
   name: string;
   host: string;
   port: number;
@@ -44,6 +49,7 @@ export type UpdateConnectionInput = {
 
 export type TestConnectionInput = {
   id: string | null;
+  engine: DatabaseEngine;
   name: string;
   host: string;
   port: number;

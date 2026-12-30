@@ -67,6 +67,7 @@ vi.mock("@/components/SqlEditor", () => ({
 
 const savedConn = {
   id: "conn-1",
+  engine: "mysql" as const,
   name: "Docker MySQL",
   host: "localhost",
   port: 3307,
@@ -259,6 +260,7 @@ describe("App shortcuts, palette, theme & Esc priority", () => {
     await waitFor(() => {
       expect(mockUpdateConnection).toHaveBeenCalledWith({
         id: "conn-1",
+        engine: "mysql",
         name: "Docker MySQL",
         host: "localhost",
         port: 3307,

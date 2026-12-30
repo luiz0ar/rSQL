@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Square,
 } from "lucide-react";
+import { DatabaseIcon } from "@/components/DatabaseIcon";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -85,14 +86,21 @@ export function TopBar({
                 className="size-3.5 animate-spin text-muted-foreground"
                 aria-hidden="true"
               />
+            ) : activeConnection ? (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="size-2 rounded-full bg-emerald-500"
+                />
+                <DatabaseIcon
+                  engine={activeConnection.engine}
+                  className="size-3.5 shrink-0"
+                />
+              </>
             ) : (
               <span
                 aria-hidden="true"
-                className={
-                  activeConnection
-                    ? "size-2 rounded-full bg-emerald-500"
-                    : "size-2 rounded-full bg-muted-foreground/40"
-                }
+                className="size-2 rounded-full bg-muted-foreground/40"
               />
             )}
             <span className="max-w-56 truncate text-sm font-medium">
@@ -116,7 +124,13 @@ export function TopBar({
                   onClick={() => onSelectConnection(conn.id)}
                 >
                   <span className="flex w-full min-w-0 items-center justify-between gap-2">
-                    <span className="truncate font-medium">{conn.name}</span>
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <DatabaseIcon
+                        engine={conn.engine}
+                        className="size-3.5 shrink-0"
+                      />
+                      <span className="truncate font-medium">{conn.name}</span>
+                    </span>
                     <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
                       {conn.host}:{conn.port}
                     </span>

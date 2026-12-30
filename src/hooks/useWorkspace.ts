@@ -18,6 +18,7 @@ import {
 import type {
   AppError,
   ConnectionSummary,
+  DatabaseEngine,
   QueryState,
   QueryTab,
   SaveConnectionInput,
@@ -34,6 +35,8 @@ const SYSTEM_SCHEMAS = new Set([
   "mysql",
   "performance_schema",
   "sys",
+  "pg_catalog",
+  "pg_toast",
 ]);
 
 function isAuthOrCredentialError(error: AppError): boolean {
@@ -44,7 +47,9 @@ function isAuthOrCredentialError(error: AppError): boolean {
   return (
     msg.includes("credential manager") ||
     msg.includes("saved password was not found") ||
-    msg.includes("access denied")
+    msg.includes("access denied") ||
+    msg.includes("28p01") ||
+    msg.includes("password authentication failed")
   );
 }
 
@@ -66,7 +71,12 @@ function tableTabId(database: string, table: string): string {
 }
 
 export function isSystemSchema(name: string): boolean {
-  return SYSTEM_SCHEMAS.has(name.toLowerCase());
+  const lower = name.toLowerCase();
+  return (
+    SYSTEM_SCHEMAS.has(lower) ||
+    lower.startsWith("pg_temp_") ||
+    lower.startsWith("pg_toast_temp_")
+  );
 }
 
 export function useWorkspace() {
@@ -128,15 +138,17 @@ export function useWorkspace() {
   }, []);
 
   const loadSchemaForConnection = useCallback(
-    async (preferredDb: string | null) => {
+    async (preferredDb: string | null, engine: DatabaseEngine = "mysql") => {
       setIsLoadingSchema(true);
       setSchemaError(null);
       try {
         const dbs = await listDatabases();
         setDatabases(dbs);
         const userDbs = dbs.filter((db) => !isSystemSchema(db));
+        const preferred =
+          engine === "postgres" ? (dbs.includes("public") ? "public" : preferredDb) : preferredDb;
         const targetDb =
-          (preferredDb && dbs.includes(preferredDb) ? preferredDb : null) ??
+          (preferred && dbs.includes(preferred) ? preferred : null) ??
           userDbs[0] ??
           dbs[0] ??
           null;
@@ -173,8 +185,16 @@ export function useWorkspace() {
 
   const refreshSchema = useCallback(async () => {
     if (!activeConnectionId || isRunningRef.current) return;
-    await loadSchemaForConnection(selectedDatabase);
-  }, [activeConnectionId, loadSchemaForConnection, selectedDatabase]);
+    await loadSchemaForConnection(
+      selectedDatabase,
+      activeConnection?.engine ?? "mysql"
+    );
+  }, [
+    activeConnection?.engine,
+    activeConnectionId,
+    loadSchemaForConnection,
+    selectedDatabase,
+  ]);
 
   const openNewConnection = useCallback(() => {
     setEditingConnection(null);
@@ -230,7 +250,7 @@ export function useWorkspace() {
         setDialogOpen(false);
         setEditingConnection(null);
         toast.success(`Connected to ${input.name}`);
-        void loadSchemaForConnection(input.database);
+        void loadSchemaForConnection(input.database, input.engine);
         return true;
       } catch (err) {
         setConnectionError(normalizeAppError(err));
@@ -256,7 +276,7 @@ export function useWorkspace() {
         setDialogOpen(false);
         setEditingConnection(null);
         toast.success(`Updated and connected to ${input.name}`);
-        void loadSchemaForConnection(input.database);
+        void loadSchemaForConnection(input.database, input.engine);
         return true;
       } catch (err) {
         setConnectionError(normalizeAppError(err));
@@ -314,7 +334,7 @@ export function useWorkspace() {
         setActiveConnectionId(id);
         if (chosen) {
           toast.success(`Connected to ${chosen.name}`);
-          void loadSchemaForConnection(chosen.database);
+          void loadSchemaForConnection(chosen.database, chosen.engine);
         }
         return true;
       } catch (err) {

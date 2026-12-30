@@ -7,9 +7,20 @@ import { CommandPalette } from "./CommandPalette";
 const savedConnections = [
   {
     id: "conn-1",
+    engine: "mysql" as const,
     name: "Docker MySQL",
     host: "localhost",
     port: 3307,
+    user: "rsql",
+    database: "rsql_test",
+    useSsl: false,
+  },
+  {
+    id: "conn-2",
+    engine: "postgres" as const,
+    name: "Docker Postgres",
+    host: "localhost",
+    port: 5433,
     user: "rsql",
     database: "rsql_test",
     useSsl: false,

@@ -3,10 +3,11 @@ import { ResultPane } from "@/components/ResultPane";
 import { TableStructureView } from "@/components/TableStructureView";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { TableTab } from "@/types/db";
+import type { DatabaseEngine, TableTab } from "@/types/db";
 
 type TableTabViewProps = {
   tab: TableTab;
+  engine?: DatabaseEngine;
   isConnected: boolean;
   isBusy: boolean;
   onChangeView: (view: "data" | "structure") => void;
@@ -15,12 +16,16 @@ type TableTabViewProps = {
   onOpenNewConnection: () => void;
 };
 
-function quoteBackticks(identifier: string): string {
+function quoteIdentifier(identifier: string, engine: DatabaseEngine): string {
+  if (engine === "postgres") {
+    return `"${identifier.replaceAll('"', '""')}"`;
+  }
   return `\`${identifier.replaceAll("`", "``")}\``;
 }
 
 export function TableTabView({
   tab,
+  engine = "mysql",
   isConnected,
   isBusy,
   onChangeView,
@@ -28,7 +33,7 @@ export function TableTabView({
   onOpenInQuery,
   onOpenNewConnection,
 }: TableTabViewProps) {
-  const selectSql = `SELECT * FROM ${quoteBackticks(tab.database)}.${quoteBackticks(tab.table)};`;
+  const selectSql = `SELECT * FROM ${quoteIdentifier(tab.database, engine)}.${quoteIdentifier(tab.table, engine)};`;
 
   return (
     <div className="flex h-full flex-col overflow-hidden">

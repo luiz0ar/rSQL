@@ -6,6 +6,7 @@ import { ConnectionDialog } from "./ConnectionDialog";
 
 const existingConnection = {
   id: "conn-1",
+  engine: "mysql" as const,
   name: "Docker MySQL",
   host: "localhost",
   port: 3307,
@@ -70,12 +71,16 @@ describe("ConnectionDialog", () => {
     await user.type(portInput, "3307");
     await user.type(screen.getByLabelText(/^user$/i), "rsql");
     await user.type(screen.getByLabelText(/^password$/i), "rsql_pass");
-    await user.type(screen.getByLabelText(/database/i), "rsql_test");
+    await user.type(
+      screen.getByLabelText(/database \(optional\)/i),
+      "rsql_test"
+    );
     await user.click(screen.getByRole("checkbox", { name: /use ssl/i }));
     await user.click(screen.getByRole("button", { name: /^connect$/i }));
 
     await waitFor(() => {
       expect(onConnect).toHaveBeenCalledWith({
+        engine: "mysql",
         name: "Docker MySQL",
         host: "localhost",
         port: 3307,
@@ -86,6 +91,59 @@ describe("ConnectionDialog", () => {
       });
     });
 
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("allows selecting PostgreSQL engine and auto-updates default port to 5432", async () => {
+    const user = userEvent.setup();
+    const onConnect = vi.fn().mockResolvedValue(undefined);
+
+    const { container } = render(
+      <ConnectionDialog
+        open={true}
+        editingConnection={null}
+        onOpenChange={vi.fn()}
+        onTestConnection={vi.fn()}
+        onConnect={onConnect}
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
+        isTesting={false}
+        testSucceeded={false}
+        isSubmitting={false}
+        isDeleting={false}
+        serverError={null}
+      />
+    );
+
+    const engineTrigger = screen.getByRole("combobox", {
+      name: /database type/i,
+    });
+    expect(engineTrigger).toHaveTextContent("MySQL");
+    expect(screen.getByLabelText(/^port$/i)).toHaveValue(3306);
+
+    await user.click(engineTrigger);
+    await user.click(await screen.findByRole("option", { name: "PostgreSQL" }));
+
+    expect(engineTrigger).toHaveTextContent("PostgreSQL");
+    expect(screen.getByLabelText(/^port$/i)).toHaveValue(5432);
+
+    await user.type(screen.getByLabelText(/^name$/i), "Docker Postgres");
+    await user.type(screen.getByLabelText(/^user$/i), "rsql");
+    await user.type(screen.getByLabelText(/^password$/i), "rsql_pass");
+    await user.click(screen.getByRole("button", { name: /^connect$/i }));
+
+    await waitFor(() => {
+      expect(onConnect).toHaveBeenCalledWith({
+        engine: "postgres",
+        name: "Docker Postgres",
+        host: "localhost",
+        port: 5432,
+        user: "rsql",
+        password: "rsql_pass",
+        database: null,
+        useSsl: false,
+      });
+    });
     expect(await axe(container)).toHaveNoViolations();
   });
 
@@ -122,6 +180,7 @@ describe("ConnectionDialog", () => {
     await waitFor(() => {
       expect(onTestConnection).toHaveBeenCalledWith({
         id: null,
+        engine: "mysql",
         name: "Docker MySQL",
         host: "localhost",
         port: 3306,
@@ -165,6 +224,7 @@ describe("ConnectionDialog", () => {
     await waitFor(() => {
       expect(onUpdate).toHaveBeenCalledWith({
         id: "conn-1",
+        engine: "mysql",
         name: "Docker MySQL",
         host: "localhost",
         port: 3307,

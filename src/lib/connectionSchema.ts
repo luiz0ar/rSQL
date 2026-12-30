@@ -1,13 +1,20 @@
 import * as z from "zod";
 import type {
+  DatabaseEngine,
   SaveConnectionInput,
   TestConnectionInput,
   UpdateConnectionInput,
 } from "@/types/db";
 
 export const DEFAULT_MYSQL_PORT = 3306;
+export const DEFAULT_POSTGRES_PORT = 5432;
+
+export function defaultPortForEngine(engine: DatabaseEngine): number {
+  return engine === "postgres" ? DEFAULT_POSTGRES_PORT : DEFAULT_MYSQL_PORT;
+}
 
 export const connectionFormSchema = z.object({
+  engine: z.enum(["mysql", "postgres"]).default("mysql"),
   name: z.string().trim().min(1, "Name is required"),
   host: z.string().trim().min(1, "Host is required"),
   port: z.coerce
@@ -33,6 +40,7 @@ export function toSaveConnectionInput(
   parsed: ParsedConnectionForm
 ): SaveConnectionInput {
   return {
+    engine: parsed.engine,
     name: parsed.name,
     host: parsed.host,
     port: parsed.port,
@@ -49,6 +57,7 @@ export function toUpdateConnectionInput(
 ): UpdateConnectionInput {
   return {
     id,
+    engine: parsed.engine,
     name: parsed.name,
     host: parsed.host,
     port: parsed.port,
@@ -65,6 +74,7 @@ export function toTestConnectionInput(
 ): TestConnectionInput {
   return {
     id: editingId,
+    engine: parsed.engine,
     name: parsed.name,
     host: parsed.host,
     port: parsed.port,

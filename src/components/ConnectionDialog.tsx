@@ -1,7 +1,12 @@
 import { useEffect, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AlertCircle, CheckCircle2, Loader2, Trash2 } from "lucide-react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
+import {
+  DATABASE_ENGINE_LABELS,
+  DATABASE_ENGINES,
+  DatabaseIcon,
+} from "@/components/DatabaseIcon";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -26,8 +31,15 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+} from "@/components/ui/select";
+import {
   connectionFormSchema,
   DEFAULT_MYSQL_PORT,
+  defaultPortForEngine,
   toSaveConnectionInput,
   toTestConnectionInput,
   toUpdateConnectionInput,
@@ -37,6 +49,7 @@ import {
 import type {
   AppError,
   ConnectionSummary,
+  DatabaseEngine,
   SaveConnectionInput,
   TestConnectionInput,
   UpdateConnectionInput,
@@ -81,10 +94,13 @@ export function ConnectionDialog({
     control,
     reset,
     setFocus,
+    setValue,
+    getValues,
     formState: { errors },
   } = useForm<ConnectionFormValues, unknown, ParsedConnectionForm>({
     resolver: zodResolver(connectionFormSchema),
     defaultValues: {
+      engine: "mysql",
       name: "",
       host: "localhost",
       port: DEFAULT_MYSQL_PORT,
@@ -95,6 +111,10 @@ export function ConnectionDialog({
     },
   });
 
+  const watchedEngine = useWatch({ control, name: "engine" });
+  const selectedEngine: DatabaseEngine =
+    watchedEngine === "postgres" ? "postgres" : "mysql";
+
   useEffect(() => {
     if (!open) {
       return;
@@ -102,6 +122,7 @@ export function ConnectionDialog({
 
     if (editingConnection) {
       reset({
+        engine: editingConnection.engine,
         name: editingConnection.name,
         host: editingConnection.host,
         port: editingConnection.port,
@@ -115,6 +136,7 @@ export function ConnectionDialog({
       }
     } else {
       reset({
+        engine: "mysql",
         name: "",
         host: "localhost",
         port: DEFAULT_MYSQL_PORT,
@@ -153,7 +175,7 @@ export function ConnectionDialog({
             <DialogDescription>
               {isEditMode
                 ? "Update connection settings. Leave Password blank to keep the saved password in Windows Credential Manager."
-                : "Connect to a MySQL server. Passwords are stored only in the Windows Credential Manager and never returned to the UI."}
+                : "Connect to a MySQL or PostgreSQL server. Passwords are stored only in the Windows Credential Manager and never returned to the UI."}
             </DialogDescription>
           </DialogHeader>
 
@@ -177,10 +199,67 @@ export function ConnectionDialog({
             )}
 
             <div className="space-y-1.5">
+              <Label htmlFor="conn-engine">Database type</Label>
+              <Controller
+                control={control}
+                name="engine"
+                render={({ field }) => {
+                  const currentEngine = (field.value ?? "mysql") as DatabaseEngine;
+                  return (
+                    <Select
+                      value={currentEngine}
+                      disabled={isEditMode || isBusy}
+                      onValueChange={(nextValue) => {
+                        if (nextValue !== "mysql" && nextValue !== "postgres") {
+                          return;
+                        }
+                        const prevDefault = defaultPortForEngine(currentEngine);
+                        const currentPort = Number(getValues("port"));
+                        field.onChange(nextValue);
+                        if (!isEditMode && currentPort === prevDefault) {
+                          setValue("port", defaultPortForEngine(nextValue));
+                        }
+                      }}
+                    >
+                      <SelectTrigger
+                        id="conn-engine"
+                        aria-label="Database type"
+                        className="w-full"
+                      >
+                        <span className="flex items-center gap-2">
+                          <DatabaseIcon
+                            engine={currentEngine}
+                            className="size-4 shrink-0"
+                          />
+                          <span>{DATABASE_ENGINE_LABELS[currentEngine]}</span>
+                        </span>
+                      </SelectTrigger>
+                      <SelectContent align="start">
+                        {DATABASE_ENGINES.map((engine) => (
+                          <SelectItem key={engine} value={engine}>
+                            <DatabaseIcon
+                              engine={engine}
+                              className="size-4 shrink-0"
+                            />
+                            <span>{DATABASE_ENGINE_LABELS[engine]}</span>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  );
+                }}
+              />
+            </div>
+
+            <div className="space-y-1.5">
               <Label htmlFor="conn-name">Name</Label>
               <Input
                 id="conn-name"
-                placeholder="Local MySQL"
+                placeholder={
+                  selectedEngine === "postgres"
+                    ? "Local PostgreSQL"
+                    : "Local MySQL"
+                }
                 autoComplete="off"
                 aria-invalid={Boolean(errors.name)}
                 aria-describedby={errors.name ? "conn-name-error" : undefined}
@@ -248,7 +327,9 @@ export function ConnectionDialog({
                 <Label htmlFor="conn-user">User</Label>
                 <Input
                   id="conn-user"
-                  placeholder="root"
+                  placeholder={
+                    selectedEngine === "postgres" ? "postgres" : "root"
+                  }
                   autoComplete="username"
                   aria-invalid={Boolean(errors.user)}
                   aria-describedby={errors.user ? "conn-user-error" : undefined}

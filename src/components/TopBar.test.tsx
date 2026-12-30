@@ -6,6 +6,7 @@ import { TopBar } from "./TopBar";
 
 const activeConn = {
   id: "conn-1",
+  engine: "mysql" as const,
   name: "Local Docker",
   host: "localhost",
   port: 3307,

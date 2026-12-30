@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   connectionFormSchema,
-  DEFAULT_MYSQL_PORT,
   toSaveConnectionInput,
 } from "./connectionSchema";
 
@@ -18,6 +17,7 @@ describe("connectionFormSchema", () => {
     });
 
     expect(toSaveConnectionInput(parsed)).toEqual({
+      engine: "mysql",
       name: "Local Docker",
       host: "localhost",
       port: 3307,
@@ -28,17 +28,19 @@ describe("connectionFormSchema", () => {
     });
   });
 
-  it("preserves non-empty database name", () => {
+  it("supports postgres engine and preserves non-empty database name", () => {
     const parsed = connectionFormSchema.parse({
-      name: "Local",
+      engine: "postgres",
+      name: "Local PG",
       host: "localhost",
-      port: DEFAULT_MYSQL_PORT,
+      port: 5433,
       user: "rsql",
       password: "",
       database: "rsql_test",
       useSsl: true,
     });
 
+    expect(toSaveConnectionInput(parsed).engine).toBe("postgres");
     expect(toSaveConnectionInput(parsed).database).toBe("rsql_test");
     expect(toSaveConnectionInput(parsed).useSsl).toBe(true);
   });

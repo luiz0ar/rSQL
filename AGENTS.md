@@ -1,17 +1,17 @@
 # AGENTS.md
 
 ## Overview
-rSQL: a lightweight desktop client (Windows) to connect to a MySQL server, write SQL, run it and see the result. Full specification in [SPEC.md](SPEC.md). Out of MVP scope: object tree, autocomplete, tabs, grid editing, history, export, SSH and other databases.
+rSQL: a lightweight desktop client (Windows) to connect to MySQL and PostgreSQL servers, write SQL, run it and see the result. Full specification in [SPEC.md](SPEC.md).
 
 ## Stack
-- Desktop: Tauri 2 (`src-tauri`, v2.13). Frontend: React 19, TypeScript (strict), Vite 6, Tailwind CSS v4, shadcn/ui (`base-nova` / `@base-ui/react`), CodeMirror 6, TanStack Virtual, React Hook Form + Zod.
-- Core: Rust crate `db-core` (no UI dependency), `mysql_async` 0.37 (`minimal-rust`, `native-tls-tls`) + Tokio.
+- Desktop: Tauri 2 (`src-tauri`, v2.13). Frontend: React 19, TypeScript (strict), Vite 6, Tailwind CSS v4, shadcn/ui (`base-nova` / `@base-ui/react`), CodeMirror 6 (`MySQL` & `PostgreSQL` dialects), TanStack Virtual, React Hook Form + Zod.
+- Core: Rust crate `db-core` (no UI dependency), `mysql_async` 0.37 (`minimal-rust`, `native-tls-tls`), `tokio-postgres` 0.7 + `postgres-native-tls` 0.5 + Tokio.
 - Passwords: `secrecy` in memory; `keyring` v3 (`windows-native`, Windows Credential Manager) in `src-tauri/src/storage.rs`.
 - Rust edition 2024, `stable` toolchain (`rustc 1.101.0`) pinned in `rust-toolchain.toml`.
 - JS/TS: **pnpm** (`12.31.0`, package manager) and **bun** (`1.5.0`, runtime; no `node` on PATH).
 
 ## Current state
-All 5 MVP deliveries (SPEC §9) plus post-MVP upgrades (connection edit/delete + 1045 auth recovery, collapsible database/table explorer sidebar with parameterized `information_schema` introspection, table Data/Structure inspection, multi-tab workspace with `Ctrl+T`/`Ctrl+W`/`Ctrl+B`, and GitHub Actions CI with `oxlint`) are implemented and verified.
+All 5 MVP deliveries (SPEC §9) plus post-MVP upgrades (PostgreSQL + MySQL multi-engine support with engine selector & icons, connection edit/delete + auth recovery, collapsible database/schema explorer sidebar with parameterized `information_schema` introspection, table Data/Structure inspection, multi-tab workspace with `Ctrl+T`/`Ctrl+W`/`Ctrl+B`, resizable grid columns, and GitHub Actions CI with `oxlint`) are implemented and verified.
 
 ## Structure
 ```
@@ -25,19 +25,23 @@ components.json     shadcn/ui config (base-nova, Tailwind v4)
 crates/db-core/     Rust core (#![forbid(unsafe_code)], no unwrap/expect)
 src-tauri/          thin Tauri 2 shell (state, storage, 12 commands, minimal capabilities/CSP)
 src/                React frontend (types/, lib/, hooks/, components/, components/ui/)
-docker/mysql/       init SQL (fixtures) and test certs (git-ignored)
+docker/mysql/       MySQL init SQL (fixtures) and test certs (git-ignored)
+docker/postgres/    PostgreSQL init SQL (fixtures)
 scripts/            dev.ps1 (Docker), gen-certs.ps1, check.ps1 (Rust + frontend gates)
 ```
 
 ## Commands
-Test MySQL (requires Docker Desktop), in PowerShell:
+Test databases (requires Docker Desktop), in PowerShell:
 ```powershell
-./scripts/dev.ps1 up      # generates certs on first run and starts MySQL 8.4 on localhost:3307
+./scripts/dev.ps1 up      # generates certs on first run and starts MySQL 8.4 (3307) + PostgreSQL 17 (5433)
 ./scripts/dev.ps1 shell   # mysql client
-./scripts/dev.ps1 reset   # drops the volume and recreates
+./scripts/dev.ps1 reset   # drops volumes and recreates
 ./scripts/dev.ps1 down
 ```
-Test connection: `localhost:3307`, database `rsql_test`, user `rsql` / `rsql_pass` (root: `rsql_root`). SSL on, CA at `docker/mysql/certs/ca.pem`. Fixtures: `users` (NULL, empty, binary) and `big_table` (1500 rows).
+Test connections:
+- MySQL: `localhost:3307`, database `rsql_test`, user `rsql` / `rsql_pass` (root: `rsql_root`). SSL on, CA at `docker/mysql/certs/ca.pem`.
+- PostgreSQL: `localhost:5433`, database `rsql_test`, user `rsql` / `rsql_pass`.
+Fixtures in both: `users` (NULL, empty, binary) and `big_table` (1500 rows).
 
 Verification, dev, and build:
 ```powershell
@@ -60,8 +64,8 @@ cargo run -p db-core --example run_sql -- "SELECT * FROM users"
 - Frontend uses shadcn/ui primitives (added via `bunx shadcn@latest add ...`), decoupled hooks (`useWorkspace`) vs presentational components, and discriminated unions (`QueryState`).
 
 ## Tests
-- Rust: 22 `db-core` unit + 22 `db-core` integration (`execute.rs` + `schema.rs` against Docker MySQL 3307, fail loudly if down) + 12 `src-tauri` unit/storage tests (including edit/delete and real Windows Credential Manager round-trip).
-- Frontend: 36 Vitest tests across 11 suites (`connectionSchema`, `sqlStatement`, `useTheme`, `TopBar`, `TabBar`, `SchemaSidebar`, `TableStructureView`, `ResultPane`, `CommandPalette`, `ConnectionDialog`, `App` — all UI suites verified with `vitest-axe`).
+- Rust: 24 `db-core` unit + 30 `db-core` integration (`execute.rs` + `schema.rs` against Docker MySQL 3307, `postgres.rs` against Docker PostgreSQL 5433, fail loudly if down) + 13 `src-tauri` unit/storage tests (including legacy JSON `engine` default, edit/delete, and real Windows Credential Manager round-trip).
+- Frontend: 37 Vitest tests across 11 suites (`connectionSchema`, `sqlStatement`, `useTheme`, `TopBar`, `TabBar`, `SchemaSidebar`, `TableStructureView`, `ResultPane`, `CommandPalette`, `ConnectionDialog`, `App` — all UI suites verified with `vitest-axe`).
 - TDD flow: failing test first, then the smallest change that passes.
 
 ## Security

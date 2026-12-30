@@ -1,7 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { MySQL, sql } from "@codemirror/lang-sql";
-import { EditorState, Prec } from "@codemirror/state";
+import { Compartment, EditorState, Prec } from "@codemirror/state";
 import {
   EditorView,
   highlightActiveLine,
@@ -9,9 +10,18 @@ import {
   lineNumbers,
   placeholder,
 } from "@codemirror/view";
+import { tags } from "@lezer/highlight";
+import type { ResolvedTheme } from "@/hooks/useTheme";
+import { extractStatementAtCursor } from "@/lib/sqlStatement";
+
+export type SqlEditorHandle = {
+  focus: () => void;
+};
 
 type SqlEditorProps = {
+  ref?: Ref<SqlEditorHandle>;
   value: string;
+  resolvedTheme: ResolvedTheme;
   onChange: (value: string) => void;
   onRun: (sqlToRun: string) => void;
 };
@@ -37,6 +47,9 @@ const editorTheme = EditorView.theme({
   ".cm-activeLine": {
     backgroundColor: "color-mix(in oklch, var(--accent) 45%, transparent)",
   },
+  ".cm-activeLineGutter": {
+    backgroundColor: "color-mix(in oklch, var(--accent) 55%, transparent)",
+  },
   ".cm-cursor": {
     borderLeftColor: "var(--foreground)",
   },
@@ -45,22 +58,61 @@ const editorTheme = EditorView.theme({
   },
 });
 
-function getSelectedOrAllText(view: EditorView): string {
-  const { from, to } = view.state.selection.main;
+const lightHighlight = syntaxHighlighting(
+  HighlightStyle.define([
+    { tag: tags.keyword, color: "#0550ae", fontWeight: "600" },
+    { tag: tags.operatorKeyword, color: "#0550ae", fontWeight: "600" },
+    { tag: tags.string, color: "#0a3069" },
+    { tag: tags.number, color: "#953800" },
+    { tag: tags.comment, color: "#57606a", fontStyle: "italic" },
+    { tag: tags.typeName, color: "#6639ba" },
+    { tag: tags.bool, color: "#0550ae" },
+    { tag: tags.null, color: "#57606a", fontStyle: "italic" },
+  ])
+);
+
+const darkHighlight = syntaxHighlighting(
+  HighlightStyle.define([
+    { tag: tags.keyword, color: "#79c0ff", fontWeight: "600" },
+    { tag: tags.operatorKeyword, color: "#79c0ff", fontWeight: "600" },
+    { tag: tags.string, color: "#a5d6ff" },
+    { tag: tags.number, color: "#ffa657" },
+    { tag: tags.comment, color: "#8b949e", fontStyle: "italic" },
+    { tag: tags.typeName, color: "#d2a8ff" },
+    { tag: tags.bool, color: "#79c0ff" },
+    { tag: tags.null, color: "#8b949e", fontStyle: "italic" },
+  ])
+);
+
+function getStatementToRun(view: EditorView): string {
+  const { from, to, head } = view.state.selection.main;
   if (from !== to) {
     return view.state.sliceDoc(from, to);
   }
-  return view.state.doc.toString();
+  return extractStatementAtCursor(view.state.doc.toString(), head);
 }
 
-export function SqlEditor({ value, onChange, onRun }: SqlEditorProps) {
+export function SqlEditor({
+  ref,
+  value,
+  resolvedTheme,
+  onChange,
+  onRun,
+}: SqlEditorProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
+  const highlightCompartmentRef = useRef(new Compartment());
   const onChangeRef = useRef(onChange);
   const onRunRef = useRef(onRun);
 
   onChangeRef.current = onChange;
   onRunRef.current = onRun;
+
+  useImperativeHandle(ref, () => ({
+    focus: () => {
+      viewRef.current?.focus();
+    },
+  }));
 
   useEffect(() => {
     const parent = containerRef.current;
@@ -71,7 +123,7 @@ export function SqlEditor({ value, onChange, onRun }: SqlEditorProps) {
         {
           key: "Mod-Enter",
           run: (view) => {
-            onRunRef.current(getSelectedOrAllText(view));
+            onRunRef.current(getStatementToRun(view));
             return true;
           },
         },
@@ -89,6 +141,9 @@ export function SqlEditor({ value, onChange, onRun }: SqlEditorProps) {
         runKeymap,
         keymap.of([...defaultKeymap, ...historyKeymap]),
         editorTheme,
+        highlightCompartmentRef.current.of(
+          resolvedTheme === "dark" ? darkHighlight : lightHighlight
+        ),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
             onChangeRef.current(update.state.doc.toString());
@@ -104,9 +159,19 @@ export function SqlEditor({ value, onChange, onRun }: SqlEditorProps) {
       view.destroy();
       viewRef.current = null;
     };
-    // Editor is initialized once; external value sync is handled below.
+    // Editor is initialized once; external value and theme updates are dispatched below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: highlightCompartmentRef.current.reconfigure(
+        resolvedTheme === "dark" ? darkHighlight : lightHighlight
+      ),
+    });
+  }, [resolvedTheme]);
 
   useEffect(() => {
     const view = viewRef.current;

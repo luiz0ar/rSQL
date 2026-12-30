@@ -34,14 +34,14 @@
 
 ## Supported Databases
 
-rSQL connects natively to the following relational databases using pure async Rust drivers:
+rSQL connects natively to the following databases:
 
-| Database | Default Port | SQL Dialect | TLS / SSL | Query Cancellation |
-| :--- | :---: | :--- | :--- | :--- |
-| **MySQL 8+** | `3306` | CodeMirror MySQL | `native-tls` (cert + hostname verified) | Out-of-band `KILL QUERY` |
-| **MariaDB** | `3306` | CodeMirror MariaSQL | `native-tls` (cert + hostname verified) | Out-of-band `KILL QUERY` |
-| **PostgreSQL 17+** | `5432` | CodeMirror PostgreSQL | `postgres-native-tls` (cert + hostname verified) | Native `CancelToken` |
-| **SQL Server (TDS 7.3+)** | `1433` | CodeMirror MSSQL | `native-tls` (cert + hostname verified) | Native TDS cancel / disconnect |
+| Database | SQL Dialect | TLS / SSL | Query Cancellation |
+| :--- | :--- | :--- | :--- |
+| **MySQL 8+** | CodeMirror MySQL | `native-tls` (cert + hostname verified) | Out-of-band `KILL QUERY` |
+| **MariaDB** | CodeMirror MariaSQL | `native-tls` (cert + hostname verified) | Out-of-band `KILL QUERY` |
+| **PostgreSQL 17+** | CodeMirror PostgreSQL | `postgres-native-tls` (cert + hostname verified) | Native `CancelToken` |
+| **SQL Server (TDS 7.3+)** | CodeMirror MSSQL | `native-tls` (cert + hostname verified) | Native TDS cancel / disconnect |
 
 ---
 

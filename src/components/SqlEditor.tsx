@@ -8,7 +8,6 @@ import {
   highlightActiveLine,
   keymap,
   lineNumbers,
-  placeholder,
 } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import type { ResolvedTheme } from "@/hooks/useTheme";
@@ -141,7 +140,6 @@ export function SqlEditor({
         highlightActiveLine(),
         history(),
         sql({ dialect: MySQL }),
-        placeholder("SELECT * FROM users;"),
         runKeymap,
         keymap.of([...defaultKeymap, ...historyKeymap]),
         editorTheme,

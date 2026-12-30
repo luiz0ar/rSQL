@@ -11,7 +11,7 @@ rSQL: a lightweight desktop client (Windows) to connect to a MySQL server, write
 - JS/TS: **pnpm** (`12.31.0`, package manager) and **bun** (`1.5.0`, runtime; no `node` on PATH).
 
 ## Current state
-All 5 MVP deliveries (SPEC §9) are implemented and verified: `db-core` (1), Tauri 2 window + editor + virtualized grid (2), saved connections JSON + Windows Credential Manager + Test connection (3), cancellation UX via Cancel button & `Esc` with dialog priority (4), and full shortcuts, Command Palette (`Ctrl+K`), shortcut help (`F1`), statement-under-cursor extraction, and Windows-aware light/dark theme (5).
+All 5 MVP deliveries (SPEC §9) plus post-MVP upgrades (connection edit/delete + 1045 auth recovery, collapsible database/table explorer sidebar with parameterized `information_schema` introspection, table Data/Structure inspection, multi-tab workspace with `Ctrl+T`/`Ctrl+W`/`Ctrl+B`, and GitHub Actions CI with `oxlint`) are implemented and verified.
 
 ## Structure
 ```
@@ -23,7 +23,7 @@ package.json        frontend scripts (pnpm + bun)
 pnpm-workspace.yaml pnpm build-script allowlist (esbuild: false)
 components.json     shadcn/ui config (base-nova, Tailwind v4)
 crates/db-core/     Rust core (#![forbid(unsafe_code)], no unwrap/expect)
-src-tauri/          thin Tauri 2 shell (state, storage, 8 commands, minimal capabilities/CSP)
+src-tauri/          thin Tauri 2 shell (state, storage, 12 commands, minimal capabilities/CSP)
 src/                React frontend (types/, lib/, hooks/, components/, components/ui/)
 docker/mysql/       init SQL (fixtures) and test certs (git-ignored)
 scripts/            dev.ps1 (Docker), gen-certs.ps1, check.ps1 (Rust + frontend gates)
@@ -60,8 +60,8 @@ cargo run -p db-core --example run_sql -- "SELECT * FROM users"
 - Frontend uses shadcn/ui primitives (added via `bunx shadcn@latest add ...`), decoupled hooks (`useWorkspace`) vs presentational components, and discriminated unions (`QueryState`).
 
 ## Tests
-- Rust: 21 `db-core` unit + 17 `db-core` integration (Docker MySQL 3307, fail loudly if down) + 12 `src-tauri` unit/storage tests (including edit/delete and real Windows Credential Manager round-trip).
-- Frontend: 32 Vitest tests across 8 suites (`connectionSchema`, `sqlStatement`, `useTheme`, `TopBar`, `ResultPane` + `vitest-axe`, `CommandPalette` + `vitest-axe`, `ConnectionDialog` create/edit/delete/test + `vitest-axe`, `App` shortcuts, palette, theme, `Esc` priority & 1045 auth recovery).
+- Rust: 22 `db-core` unit + 22 `db-core` integration (`execute.rs` + `schema.rs` against Docker MySQL 3307, fail loudly if down) + 12 `src-tauri` unit/storage tests (including edit/delete and real Windows Credential Manager round-trip).
+- Frontend: 36 Vitest tests across 11 suites (`connectionSchema`, `sqlStatement`, `useTheme`, `TopBar`, `TabBar`, `SchemaSidebar`, `TableStructureView`, `ResultPane`, `CommandPalette`, `ConnectionDialog`, `App` — all UI suites verified with `vitest-axe`).
 - TDD flow: failing test first, then the smallest change that passes.
 
 ## Security

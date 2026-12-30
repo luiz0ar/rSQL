@@ -1,13 +1,17 @@
 import {
   Code2,
   Database,
+  FilePlus2,
   Keyboard,
   Monitor,
   Moon,
+  PanelLeft,
   Play,
   Plus,
+  RefreshCw,
   Square,
   Sun,
+  X,
 } from "lucide-react";
 import {
   Command,
@@ -34,6 +38,10 @@ type CommandPaletteProps = {
   onRunQuery: () => void;
   onCancelQuery: () => void;
   onFocusEditor: () => void;
+  onNewQueryTab: () => void;
+  onCloseActiveTab: () => void;
+  onToggleSidebar: () => void;
+  onRefreshSchema: () => void;
   onOpenNewConnection: () => void;
   onSelectConnection: (id: string) => void;
   onToggleTheme: () => void;
@@ -52,6 +60,10 @@ export function CommandPalette({
   onRunQuery,
   onCancelQuery,
   onFocusEditor,
+  onNewQueryTab,
+  onCloseActiveTab,
+  onToggleSidebar,
+  onRefreshSchema,
   onOpenNewConnection,
   onSelectConnection,
   onToggleTheme,
@@ -75,7 +87,7 @@ export function CommandPalette({
         <CommandList>
           <CommandEmpty>No matching commands.</CommandEmpty>
 
-          <CommandGroup heading="Query">
+          <CommandGroup heading="Query & Tabs">
             {isRunning ? (
               <CommandItem onSelect={() => runAndClose(onCancelQuery)}>
                 <Square className="size-4" aria-hidden="true" />
@@ -89,11 +101,35 @@ export function CommandPalette({
                 <CommandShortcut>Ctrl+Enter</CommandShortcut>
               </CommandItem>
             )}
+            <CommandItem onSelect={() => runAndClose(onNewQueryTab)}>
+              <FilePlus2 className="size-4" aria-hidden="true" />
+              <span>New query tab</span>
+              <CommandShortcut>Ctrl+T</CommandShortcut>
+            </CommandItem>
+            <CommandItem onSelect={() => runAndClose(onCloseActiveTab)}>
+              <X className="size-4" aria-hidden="true" />
+              <span>Close active tab</span>
+              <CommandShortcut>Ctrl+W</CommandShortcut>
+            </CommandItem>
             <CommandItem onSelect={() => runAndClose(onFocusEditor)}>
               <Code2 className="size-4" aria-hidden="true" />
               <span>Focus SQL editor</span>
               <CommandShortcut>Ctrl+L</CommandShortcut>
             </CommandItem>
+            <CommandItem onSelect={() => runAndClose(onToggleSidebar)}>
+              <PanelLeft className="size-4" aria-hidden="true" />
+              <span>Toggle sidebar</span>
+              <CommandShortcut>Ctrl+B</CommandShortcut>
+            </CommandItem>
+            {activeConnectionId && (
+              <CommandItem
+                disabled={isRunning}
+                onSelect={() => runAndClose(onRefreshSchema)}
+              >
+                <RefreshCw className="size-4" aria-hidden="true" />
+                <span>Refresh schema</span>
+              </CommandItem>
+            )}
           </CommandGroup>
 
           <CommandSeparator />

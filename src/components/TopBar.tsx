@@ -2,9 +2,11 @@ import {
   ChevronDown,
   CircleHelp,
   Loader2,
+  PanelLeft,
   Pencil,
   Play,
   Plus,
+  RefreshCw,
   Square,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -23,6 +25,9 @@ type TopBarProps = {
   isSwitchingConnection: boolean;
   isRunning: boolean;
   isCancelling: boolean;
+  isTableTabActive: boolean;
+  sidebarOpen: boolean;
+  onToggleSidebar: () => void;
   onSelectConnection: (id: string) => void;
   onEditConnection: (connection: ConnectionSummary) => void;
   onOpenNewConnection: () => void;
@@ -37,6 +42,9 @@ export function TopBar({
   isSwitchingConnection,
   isRunning,
   isCancelling,
+  isTableTabActive,
+  sidebarOpen,
+  onToggleSidebar,
   onSelectConnection,
   onEditConnection,
   onOpenNewConnection,
@@ -46,82 +54,97 @@ export function TopBar({
 }: TopBarProps) {
   return (
     <header className="flex h-12 shrink-0 items-center justify-between border-b border-border bg-background px-3">
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <Button
-              variant="ghost"
-              size="sm"
-              className="gap-2 font-normal"
-              disabled={isSwitchingConnection || isRunning}
-              aria-label="Select connection"
-            />
-          }
+      <div className="flex items-center gap-1.5">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          onClick={onToggleSidebar}
+          aria-label={sidebarOpen ? "Hide sidebar (Ctrl+B)" : "Show sidebar (Ctrl+B)"}
+          aria-pressed={sidebarOpen}
+          title="Toggle sidebar (Ctrl+B)"
+          className="size-7 text-muted-foreground hover:text-foreground"
         >
-          {isSwitchingConnection ? (
-            <Loader2
-              className="size-3.5 animate-spin text-muted-foreground"
-              aria-hidden="true"
-            />
-          ) : (
-            <span
-              aria-hidden="true"
-              className={
-                activeConnection
-                  ? "size-2 rounded-full bg-emerald-500"
-                  : "size-2 rounded-full bg-muted-foreground/40"
-              }
-            />
-          )}
-          <span className="max-w-56 truncate text-sm font-medium">
-            {isSwitchingConnection
-              ? "Connecting..."
-              : activeConnection
-                ? activeConnection.name
-                : "No connection"}
-          </span>
-          <ChevronDown
-            className="size-3.5 text-muted-foreground"
-            aria-hidden="true"
-          />
-        </DropdownMenuTrigger>
+          <PanelLeft className="size-4" aria-hidden="true" />
+        </Button>
 
-        <DropdownMenuContent align="start" className="w-64">
-          {connections.map((conn) => (
-            <div key={conn.id} className="flex items-center gap-1">
-              <DropdownMenuItem
-                className="min-w-0 flex-1"
-                onClick={() => onSelectConnection(conn.id)}
-              >
-                <span className="flex w-full min-w-0 items-center justify-between gap-2">
-                  <span className="truncate font-medium">{conn.name}</span>
-                  <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
-                    {conn.host}:{conn.port}
-                  </span>
-                </span>
-              </DropdownMenuItem>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
               <Button
-                type="button"
                 variant="ghost"
-                size="icon-sm"
-                aria-label={`Edit ${conn.name}`}
-                className="size-7 shrink-0 text-muted-foreground hover:cursor-pointer hover:text-foreground"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onEditConnection(conn);
-                }}
-              >
-                <Pencil className="size-3.5" aria-hidden="true" />
-              </Button>
-            </div>
-          ))}
-          {connections.length > 0 && <DropdownMenuSeparator />}
-          <DropdownMenuItem onClick={onOpenNewConnection}>
-            <Plus className="mr-2 size-4" aria-hidden="true" />
-            New connection...
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+                size="sm"
+                className="gap-2 font-normal"
+                disabled={isSwitchingConnection || isRunning}
+                aria-label="Select connection"
+              />
+            }
+          >
+            {isSwitchingConnection ? (
+              <Loader2
+                className="size-3.5 animate-spin text-muted-foreground"
+                aria-hidden="true"
+              />
+            ) : (
+              <span
+                aria-hidden="true"
+                className={
+                  activeConnection
+                    ? "size-2 rounded-full bg-emerald-500"
+                    : "size-2 rounded-full bg-muted-foreground/40"
+                }
+              />
+            )}
+            <span className="max-w-56 truncate text-sm font-medium">
+              {isSwitchingConnection
+                ? "Connecting..."
+                : activeConnection
+                  ? activeConnection.name
+                  : "No connection"}
+            </span>
+            <ChevronDown
+              className="size-3.5 text-muted-foreground"
+              aria-hidden="true"
+            />
+          </DropdownMenuTrigger>
+
+          <DropdownMenuContent align="start" className="w-64">
+            {connections.map((conn) => (
+              <div key={conn.id} className="flex items-center gap-1">
+                <DropdownMenuItem
+                  className="min-w-0 flex-1"
+                  onClick={() => onSelectConnection(conn.id)}
+                >
+                  <span className="flex w-full min-w-0 items-center justify-between gap-2">
+                    <span className="truncate font-medium">{conn.name}</span>
+                    <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
+                      {conn.host}:{conn.port}
+                    </span>
+                  </span>
+                </DropdownMenuItem>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Edit ${conn.name}`}
+                  className="size-7 shrink-0 text-muted-foreground hover:text-foreground"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onEditConnection(conn);
+                  }}
+                >
+                  <Pencil className="size-3.5" aria-hidden="true" />
+                </Button>
+              </div>
+            ))}
+            {connections.length > 0 && <DropdownMenuSeparator />}
+            <DropdownMenuItem onClick={onOpenNewConnection}>
+              <Plus className="mr-2 size-4" aria-hidden="true" />
+              New connection...
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
 
       <div className="flex items-center gap-2">
         <Button
@@ -130,7 +153,7 @@ export function TopBar({
           size="sm"
           onClick={onOpenCommandPalette}
           aria-label="Open command palette (Ctrl+K)"
-          className="h-7 gap-1.5 px-2 text-xs text-muted-foreground hover:cursor-pointer hover:text-foreground"
+          className="h-7 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
         >
           <CircleHelp className="size-3.5" aria-hidden="true" />
           <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
@@ -160,8 +183,12 @@ export function TopBar({
             disabled={!activeConnection || isSwitchingConnection}
             className="gap-1.5 px-4"
           >
-            <Play className="size-3.5" aria-hidden="true" />
-            Run
+            {isTableTabActive ? (
+              <RefreshCw className="size-3.5" aria-hidden="true" />
+            ) : (
+              <Play className="size-3.5" aria-hidden="true" />
+            )}
+            {isTableTabActive ? "Refresh" : "Run"}
           </Button>
         )}
       </div>

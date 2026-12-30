@@ -24,6 +24,18 @@ const SHORTCUTS = [
     description: "Cancel running query (open dialogs take priority)",
   },
   {
+    keys: "Ctrl+T",
+    description: "Open a new free query tab",
+  },
+  {
+    keys: "Ctrl+W",
+    description: "Close active tab",
+  },
+  {
+    keys: "Ctrl+B",
+    description: "Toggle database explorer sidebar",
+  },
+  {
     keys: "Ctrl+K",
     description: "Open command palette",
   },

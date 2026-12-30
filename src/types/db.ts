@@ -53,6 +53,34 @@ export type TestConnectionInput = {
   useSsl: boolean;
 };
 
+export type TableSummary = {
+  name: string;
+  tableType: string;
+  estimatedRows: number | null;
+};
+
+export type ColumnDetail = {
+  name: string;
+  dataType: string;
+  nullable: boolean;
+  key: string;
+  defaultValue: string | null;
+  extra: string;
+};
+
+export type IndexDetail = {
+  name: string;
+  unique: boolean;
+  columns: string[];
+};
+
+export type TableDetails = {
+  database: string;
+  table: string;
+  columns: ColumnDetail[];
+  indexes: IndexDetail[];
+};
+
 export type QueryState =
   | { status: "idle" }
   | { status: "running"; startedAt: number; cancelling: boolean }
@@ -60,3 +88,28 @@ export type QueryState =
   | { status: "affected"; affectedRows: number; elapsedMs: number }
   | { status: "cancelled"; elapsedMs: number }
   | { status: "error"; error: AppError };
+
+export type TableDetailsState =
+  | { status: "loading" }
+  | { status: "loaded"; details: TableDetails }
+  | { status: "error"; error: AppError };
+
+export type QueryTab = {
+  id: string;
+  kind: "query";
+  title: string;
+  sql: string;
+  queryState: QueryState;
+};
+
+export type TableTab = {
+  id: string;
+  kind: "table";
+  database: string;
+  table: string;
+  view: "data" | "structure";
+  dataState: QueryState;
+  detailsState: TableDetailsState;
+};
+
+export type WorkspaceTab = QueryTab | TableTab;

@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CommandPalette } from "@/components/CommandPalette";
 import { ConnectionDialog } from "@/components/ConnectionDialog";
 import { ResultPane } from "@/components/ResultPane";
+import { SchemaSidebar } from "@/components/SchemaSidebar";
 import { ShortcutsDialog } from "@/components/ShortcutsDialog";
 import { SqlEditor, type SqlEditorHandle } from "@/components/SqlEditor";
 import { StatusBar } from "@/components/StatusBar";
+import { TabBar } from "@/components/TabBar";
+import { TableTabView } from "@/components/TableTabView";
 import { TopBar } from "@/components/TopBar";
 import {
   ResizableHandle,
@@ -14,15 +17,37 @@ import {
 import { Toaster } from "@/components/ui/sonner";
 import { useTheme } from "@/hooks/useTheme";
 import { useWorkspace } from "@/hooks/useWorkspace";
-import type { SaveConnectionInput, UpdateConnectionInput } from "@/types/db";
+import type {
+  QueryState,
+  SaveConnectionInput,
+  UpdateConnectionInput,
+} from "@/types/db";
+
+const IDLE_STATE: QueryState = { status: "idle" };
 
 export function App() {
   const {
     connections,
     activeConnection,
-    sql,
-    setSql,
-    queryState,
+    tabs,
+    activeTab,
+    activeTabId,
+    setActiveTabId,
+    openQueryTab,
+    openTableTab,
+    closeTab,
+    setActiveQuerySql,
+    setTableTabView,
+    refreshTableTab,
+    databases,
+    selectedDatabase,
+    tables,
+    isLoadingSchema,
+    schemaError,
+    selectDatabase,
+    refreshSchema,
+    isRunning,
+    isCancelling,
     dialogOpen,
     editingConnection,
     setDialogOpen,
@@ -46,19 +71,45 @@ export function App() {
   const { preference, resolvedTheme, toggleTheme, resetToSystemTheme } =
     useTheme();
 
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const editorRef = useRef<SqlEditorHandle | null>(null);
 
-  const isRunning = queryState.status === "running";
-  const isCancelling =
-    queryState.status === "running" && queryState.cancelling;
+  const openTableKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const tab of tabs) {
+      if (tab.kind === "table") {
+        keys.add(`${tab.database}.${tab.table}`);
+      }
+    }
+    return keys;
+  }, [tabs]);
+
+  const activeTableKey =
+    activeTab?.kind === "table"
+      ? `${activeTab.database}.${activeTab.table}`
+      : null;
+
+  const activeQueryState: QueryState = activeTab
+    ? activeTab.kind === "query"
+      ? activeTab.queryState
+      : activeTab.dataState
+    : IDLE_STATE;
 
   const focusEditor = useCallback(() => {
     window.requestAnimationFrame(() => {
       editorRef.current?.focus();
     });
   }, []);
+
+  const handleOpenQueryTab = useCallback(
+    (initialSql = "") => {
+      openQueryTab(initialSql);
+      focusEditor();
+    },
+    [focusEditor, openQueryTab]
+  );
 
   const handleConnectAndSave = useCallback(
     async (input: SaveConnectionInput) => {
@@ -94,7 +145,6 @@ export function App() {
       }
 
       if (event.key === "Escape") {
-        // Open dialogs, command palette, and menus take priority over cancelling a query (SPEC §3.3).
         const hasOpenOverlay =
           dialogOpen ||
           paletteOpen ||
@@ -146,6 +196,17 @@ export function App() {
         setPaletteOpen(false);
         setShortcutsOpen(false);
         focusEditor();
+      } else if (key === "t") {
+        event.preventDefault();
+        setPaletteOpen(false);
+        setShortcutsOpen(false);
+        handleOpenQueryTab();
+      } else if (key === "w") {
+        event.preventDefault();
+        closeTab(activeTabId);
+      } else if (key === "b") {
+        event.preventDefault();
+        setSidebarOpen((prev) => !prev);
       }
     };
 
@@ -153,9 +214,12 @@ export function App() {
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [
+    activeTabId,
     cancelRunningQuery,
+    closeTab,
     dialogOpen,
     focusEditor,
+    handleOpenQueryTab,
     isCancelling,
     isRunning,
     openNewConnection,
@@ -163,6 +227,55 @@ export function App() {
     shortcutsOpen,
     toggleTheme,
   ]);
+
+  const workspaceContent = (
+    <div className="flex h-full flex-col overflow-hidden">
+      <TabBar
+        tabs={tabs}
+        activeTabId={activeTabId}
+        onSelectTab={setActiveTabId}
+        onCloseTab={closeTab}
+        onNewQueryTab={() => handleOpenQueryTab()}
+      />
+
+      <div className="min-h-0 flex-1 overflow-hidden">
+        {activeTab?.kind === "table" ? (
+          <TableTabView
+            tab={activeTab}
+            isConnected={Boolean(activeConnection)}
+            isBusy={isRunning}
+            onChangeView={(view) => setTableTabView(activeTab.id, view)}
+            onRefresh={() => refreshTableTab(activeTab.id)}
+            onOpenInQuery={(selectSql) => handleOpenQueryTab(selectSql)}
+            onOpenNewConnection={openNewConnection}
+          />
+        ) : activeTab?.kind === "query" ? (
+          <ResizablePanelGroup orientation="vertical">
+            <ResizablePanel defaultSize="42%" minSize="18%">
+              <SqlEditor
+                key={activeTab.id}
+                ref={editorRef}
+                value={activeTab.sql}
+                resolvedTheme={resolvedTheme}
+                onChange={setActiveQuerySql}
+                onRun={(selectedOrAll) => void runQuery(selectedOrAll)}
+              />
+            </ResizablePanel>
+
+            <ResizableHandle withHandle />
+
+            <ResizablePanel defaultSize="58%" minSize="20%">
+              <ResultPane
+                isConnected={Boolean(activeConnection)}
+                queryState={activeTab.queryState}
+                onOpenNewConnection={openNewConnection}
+              />
+            </ResizablePanel>
+          </ResizablePanelGroup>
+        ) : null}
+      </div>
+    </div>
+  );
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-background text-foreground">
@@ -172,6 +285,9 @@ export function App() {
         isSwitchingConnection={isSwitchingConnection}
         isRunning={isRunning}
         isCancelling={isCancelling}
+        isTableTabActive={activeTab?.kind === "table"}
+        sidebarOpen={sidebarOpen}
+        onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
         onSelectConnection={(id) => void handleSelectConnection(id)}
         onEditConnection={(conn) => openEditConnection(conn)}
         onOpenNewConnection={openNewConnection}
@@ -183,33 +299,40 @@ export function App() {
         onCancel={() => void cancelRunningQuery()}
       />
 
-      <main className="min-h-0 flex-1">
-        <ResizablePanelGroup orientation="vertical">
-          <ResizablePanel defaultSize={42} minSize={18}>
-            <SqlEditor
-              ref={editorRef}
-              value={sql}
-              resolvedTheme={resolvedTheme}
-              onChange={setSql}
-              onRun={(selectedOrAll) => void runQuery(selectedOrAll)}
-            />
-          </ResizablePanel>
+      <main className="min-h-0 flex-1 overflow-hidden">
+        {sidebarOpen ? (
+          <ResizablePanelGroup orientation="horizontal">
+            <ResizablePanel defaultSize="22%" minSize="14%" maxSize="45%">
+              <SchemaSidebar
+                isConnected={Boolean(activeConnection)}
+                isBusy={isRunning}
+                databases={databases}
+                selectedDatabase={selectedDatabase}
+                tables={tables}
+                openTableKeys={openTableKeys}
+                activeTableKey={activeTableKey}
+                isLoading={isLoadingSchema}
+                error={schemaError}
+                onSelectDatabase={(db) => void selectDatabase(db)}
+                onRefresh={() => void refreshSchema()}
+                onOpenTable={openTableTab}
+              />
+            </ResizablePanel>
 
-          <ResizableHandle withHandle />
+            <ResizableHandle />
 
-          <ResizablePanel defaultSize={58} minSize={20}>
-            <ResultPane
-              isConnected={Boolean(activeConnection)}
-              queryState={queryState}
-              onOpenNewConnection={openNewConnection}
-            />
-          </ResizablePanel>
-        </ResizablePanelGroup>
+            <ResizablePanel defaultSize="78%" minSize="40%">
+              {workspaceContent}
+            </ResizablePanel>
+          </ResizablePanelGroup>
+        ) : (
+          workspaceContent
+        )}
       </main>
 
       <StatusBar
         isConnected={Boolean(activeConnection)}
-        queryState={queryState}
+        queryState={activeQueryState}
       />
 
       <ConnectionDialog
@@ -238,6 +361,10 @@ export function App() {
         onRunQuery={() => void runQuery()}
         onCancelQuery={() => void cancelRunningQuery()}
         onFocusEditor={focusEditor}
+        onNewQueryTab={() => handleOpenQueryTab()}
+        onCloseActiveTab={() => closeTab(activeTabId)}
+        onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
+        onRefreshSchema={() => void refreshSchema()}
         onOpenNewConnection={openNewConnection}
         onSelectConnection={(id) => void handleSelectConnection(id)}
         onToggleTheme={toggleTheme}

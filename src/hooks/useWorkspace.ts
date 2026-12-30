@@ -4,9 +4,13 @@ import {
   cancelQuery,
   connect,
   deleteConnection,
+  describeTable,
   executeQuery,
   listConnections,
+  listDatabases,
+  listTables,
   normalizeAppError,
+  previewTable,
   saveConnection,
   testConnection,
   updateConnection,
@@ -15,12 +19,22 @@ import type {
   AppError,
   ConnectionSummary,
   QueryState,
+  QueryTab,
   SaveConnectionInput,
+  TableSummary,
+  TableTab,
   TestConnectionInput,
   UpdateConnectionInput,
+  WorkspaceTab,
 } from "@/types/db";
 
 const MYSQL_ACCESS_DENIED_CODE = 1045;
+const SYSTEM_SCHEMAS = new Set([
+  "information_schema",
+  "mysql",
+  "performance_schema",
+  "sys",
+]);
 
 function isAuthOrCredentialError(error: AppError): boolean {
   if (error.code === MYSQL_ACCESS_DENIED_CODE) {
@@ -34,13 +48,48 @@ function isAuthOrCredentialError(error: AppError): boolean {
   );
 }
 
+function createInitialQueryTab(
+  index: number,
+  initialSql = ""
+): QueryTab {
+  return {
+    id: `query-${index}`,
+    kind: "query",
+    title: `Query ${index}`,
+    sql: initialSql,
+    queryState: { status: "idle" },
+  };
+}
+
+function tableTabId(database: string, table: string): string {
+  return `table:${database}.${table}`;
+}
+
+export function isSystemSchema(name: string): boolean {
+  return SYSTEM_SCHEMAS.has(name.toLowerCase());
+}
+
 export function useWorkspace() {
   const [connections, setConnections] = useState<ConnectionSummary[]>([]);
   const [activeConnectionId, setActiveConnectionId] = useState<string | null>(
     null
   );
-  const [sql, setSql] = useState("SELECT * FROM users;");
-  const [queryState, setQueryState] = useState<QueryState>({ status: "idle" });
+
+  // Multi-tab workspace state
+  const nextQueryIndexRef = useRef(2);
+  const [tabs, setTabs] = useState<WorkspaceTab[]>(() => [
+    createInitialQueryTab(1),
+  ]);
+  const [activeTabId, setActiveTabId] = useState<string>("query-1");
+
+  // Schema explorer sidebar state
+  const [databases, setDatabases] = useState<string[]>([]);
+  const [selectedDatabase, setSelectedDatabase] = useState<string | null>(null);
+  const [tables, setTables] = useState<TableSummary[]>([]);
+  const [isLoadingSchema, setIsLoadingSchema] = useState(false);
+  const [schemaError, setSchemaError] = useState<AppError | null>(null);
+
+  // Connection dialog state
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingConnection, setEditingConnection] =
     useState<ConnectionSummary | null>(null);
@@ -57,6 +106,19 @@ export function useWorkspace() {
   const activeConnection =
     connections.find((c) => c.id === activeConnectionId) ?? null;
 
+  const activeTab = tabs.find((t) => t.id === activeTabId) ?? tabs[0] ?? null;
+
+  const isRunning = tabs.some((t) =>
+    t.kind === "query"
+      ? t.queryState.status === "running"
+      : t.dataState.status === "running"
+  );
+  const isCancelling = tabs.some((t) =>
+    t.kind === "query"
+      ? t.queryState.status === "running" && t.queryState.cancelling
+      : t.dataState.status === "running" && t.dataState.cancelling
+  );
+
   useEffect(() => {
     void listConnections()
       .then(setConnections)
@@ -64,6 +126,55 @@ export function useWorkspace() {
         // Ignore when running outside Tauri webview (e.g. plain browser preview).
       });
   }, []);
+
+  const loadSchemaForConnection = useCallback(
+    async (preferredDb: string | null) => {
+      setIsLoadingSchema(true);
+      setSchemaError(null);
+      try {
+        const dbs = await listDatabases();
+        setDatabases(dbs);
+        const userDbs = dbs.filter((db) => !isSystemSchema(db));
+        const targetDb =
+          (preferredDb && dbs.includes(preferredDb) ? preferredDb : null) ??
+          userDbs[0] ??
+          dbs[0] ??
+          null;
+        setSelectedDatabase(targetDb);
+        if (targetDb) {
+          const tableList = await listTables(targetDb);
+          setTables(tableList);
+        } else {
+          setTables([]);
+        }
+      } catch (err) {
+        setSchemaError(normalizeAppError(err));
+      } finally {
+        setIsLoadingSchema(false);
+      }
+    },
+    []
+  );
+
+  const selectDatabase = useCallback(async (database: string) => {
+    if (isRunningRef.current) return;
+    setSelectedDatabase(database);
+    setIsLoadingSchema(true);
+    setSchemaError(null);
+    try {
+      const tableList = await listTables(database);
+      setTables(tableList);
+    } catch (err) {
+      setSchemaError(normalizeAppError(err));
+    } finally {
+      setIsLoadingSchema(false);
+    }
+  }, []);
+
+  const refreshSchema = useCallback(async () => {
+    if (!activeConnectionId || isRunningRef.current) return;
+    await loadSchemaForConnection(selectedDatabase);
+  }, [activeConnectionId, loadSchemaForConnection, selectedDatabase]);
 
   const openNewConnection = useCallback(() => {
     setEditingConnection(null);
@@ -105,49 +216,57 @@ export function useWorkspace() {
     }
   }, []);
 
-  const connectAndSave = useCallback(async (input: SaveConnectionInput) => {
-    setIsConnecting(true);
-    setConnectionError(null);
-    setTestSucceeded(false);
-    try {
-      const id = await saveConnection(input);
-      await connect(id);
-      const updated = await listConnections();
-      setConnections(updated);
-      setActiveConnectionId(id);
-      setDialogOpen(false);
-      setEditingConnection(null);
-      toast.success(`Connected to ${input.name}`);
-      return true;
-    } catch (err) {
-      setConnectionError(normalizeAppError(err));
-      return false;
-    } finally {
-      setIsConnecting(false);
-    }
-  }, []);
+  const connectAndSave = useCallback(
+    async (input: SaveConnectionInput) => {
+      setIsConnecting(true);
+      setConnectionError(null);
+      setTestSucceeded(false);
+      try {
+        const id = await saveConnection(input);
+        await connect(id);
+        const updated = await listConnections();
+        setConnections(updated);
+        setActiveConnectionId(id);
+        setDialogOpen(false);
+        setEditingConnection(null);
+        toast.success(`Connected to ${input.name}`);
+        void loadSchemaForConnection(input.database);
+        return true;
+      } catch (err) {
+        setConnectionError(normalizeAppError(err));
+        return false;
+      } finally {
+        setIsConnecting(false);
+      }
+    },
+    [loadSchemaForConnection]
+  );
 
-  const updateAndConnect = useCallback(async (input: UpdateConnectionInput) => {
-    setIsConnecting(true);
-    setConnectionError(null);
-    setTestSucceeded(false);
-    try {
-      await updateConnection(input);
-      await connect(input.id);
-      const updated = await listConnections();
-      setConnections(updated);
-      setActiveConnectionId(input.id);
-      setDialogOpen(false);
-      setEditingConnection(null);
-      toast.success(`Updated and connected to ${input.name}`);
-      return true;
-    } catch (err) {
-      setConnectionError(normalizeAppError(err));
-      return false;
-    } finally {
-      setIsConnecting(false);
-    }
-  }, []);
+  const updateAndConnect = useCallback(
+    async (input: UpdateConnectionInput) => {
+      setIsConnecting(true);
+      setConnectionError(null);
+      setTestSucceeded(false);
+      try {
+        await updateConnection(input);
+        await connect(input.id);
+        const updated = await listConnections();
+        setConnections(updated);
+        setActiveConnectionId(input.id);
+        setDialogOpen(false);
+        setEditingConnection(null);
+        toast.success(`Updated and connected to ${input.name}`);
+        void loadSchemaForConnection(input.database);
+        return true;
+      } catch (err) {
+        setConnectionError(normalizeAppError(err));
+        return false;
+      } finally {
+        setIsConnecting(false);
+      }
+    },
+    [loadSchemaForConnection]
+  );
 
   const removeConnection = useCallback(
     async (id: string) => {
@@ -160,7 +279,10 @@ export function useWorkspace() {
         setConnections(updated);
         if (activeConnectionId === id) {
           setActiveConnectionId(null);
-          setQueryState({ status: "idle" });
+          setDatabases([]);
+          setSelectedDatabase(null);
+          setTables([]);
+          setSchemaError(null);
         }
         setDialogOpen(false);
         setEditingConnection(null);
@@ -192,6 +314,7 @@ export function useWorkspace() {
         setActiveConnectionId(id);
         if (chosen) {
           toast.success(`Connected to ${chosen.name}`);
+          void loadSchemaForConnection(chosen.database);
         }
         return true;
       } catch (err) {
@@ -213,7 +336,168 @@ export function useWorkspace() {
         setIsSwitchingConnection(false);
       }
     },
-    [activeConnectionId, connections, isSwitchingConnection, openEditConnection]
+    [
+      activeConnectionId,
+      connections,
+      isSwitchingConnection,
+      loadSchemaForConnection,
+      openEditConnection,
+    ]
+  );
+
+  // Tab helpers
+  const updateTab = useCallback(
+    (id: string, updater: (tab: WorkspaceTab) => WorkspaceTab) => {
+      setTabs((prev) => prev.map((t) => (t.id === id ? updater(t) : t)));
+    },
+    []
+  );
+
+  const openQueryTab = useCallback((initialSql = "") => {
+    const index = nextQueryIndexRef.current;
+    nextQueryIndexRef.current += 1;
+    const newTab = createInitialQueryTab(index, initialSql);
+    setTabs((prev) => [...prev, newTab]);
+    setActiveTabId(newTab.id);
+    return newTab.id;
+  }, []);
+
+  const loadTableTab = useCallback(
+    async (id: string, database: string, table: string) => {
+      if (isRunningRef.current) return;
+      const startedAt = Date.now();
+      isRunningRef.current = true;
+      cancelRequestedRef.current = false;
+
+      updateTab(id, (tab) =>
+        tab.kind === "table"
+          ? {
+              ...tab,
+              dataState: { status: "running", startedAt, cancelling: false },
+              detailsState: { status: "loading" },
+            }
+          : tab
+      );
+
+      try {
+        const dataResult = await previewTable(database, table);
+        const nextDataState: QueryState =
+          dataResult.columns.length > 0
+            ? { status: "rows", result: dataResult }
+            : {
+                status: "affected",
+                affectedRows: dataResult.affectedRows,
+                elapsedMs: dataResult.elapsedMs,
+              };
+        updateTab(id, (tab) =>
+          tab.kind === "table" ? { ...tab, dataState: nextDataState } : tab
+        );
+      } catch (err) {
+        const appErr = normalizeAppError(err);
+        updateTab(id, (tab) =>
+          tab.kind === "table"
+            ? { ...tab, dataState: { status: "error", error: appErr } }
+            : tab
+        );
+      }
+
+      try {
+        const details = await describeTable(database, table);
+        updateTab(id, (tab) =>
+          tab.kind === "table"
+            ? { ...tab, detailsState: { status: "loaded", details } }
+            : tab
+        );
+      } catch (err) {
+        const appErr = normalizeAppError(err);
+        updateTab(id, (tab) =>
+          tab.kind === "table"
+            ? { ...tab, detailsState: { status: "error", error: appErr } }
+            : tab
+        );
+      } finally {
+        isRunningRef.current = false;
+        cancelRequestedRef.current = false;
+      }
+    },
+    [updateTab]
+  );
+
+  const openTableTab = useCallback(
+    (database: string, table: string) => {
+      const id = tableTabId(database, table);
+      const existing = tabs.find((t) => t.id === id);
+      if (existing) {
+        setActiveTabId(id);
+        return;
+      }
+
+      const newTab: TableTab = {
+        id,
+        kind: "table",
+        database,
+        table,
+        view: "data",
+        dataState: { status: "running", startedAt: Date.now(), cancelling: false },
+        detailsState: { status: "loading" },
+      };
+      setTabs((prev) => [...prev, newTab]);
+      setActiveTabId(id);
+      void loadTableTab(id, database, table);
+    },
+    [loadTableTab, tabs]
+  );
+
+  const closeTab = useCallback(
+    (id: string) => {
+      setTabs((prev) => {
+        const idx = prev.findIndex((t) => t.id === id);
+        if (idx === -1) return prev;
+
+        const remaining = prev.filter((t) => t.id !== id);
+        if (remaining.length === 0) {
+          const freshIndex = nextQueryIndexRef.current;
+          nextQueryIndexRef.current += 1;
+          const fresh = createInitialQueryTab(freshIndex, "");
+          setActiveTabId(fresh.id);
+          return [fresh];
+        }
+
+        if (activeTabId === id) {
+          const nextTab = remaining[Math.min(idx, remaining.length - 1)];
+          if (nextTab) {
+            setActiveTabId(nextTab.id);
+          }
+        }
+        return remaining;
+      });
+    },
+    [activeTabId]
+  );
+
+  const setActiveQuerySql = useCallback(
+    (nextSql: string) => {
+      updateTab(activeTabId, (tab) =>
+        tab.kind === "query" ? { ...tab, sql: nextSql } : tab
+      );
+    },
+    [activeTabId, updateTab]
+  );
+
+  const setTableTabView = useCallback(
+    (id: string, view: "data" | "structure") => {
+      updateTab(id, (tab) => (tab.kind === "table" ? { ...tab, view } : tab));
+    },
+    [updateTab]
+  );
+
+  const refreshTableTab = useCallback(
+    (id: string) => {
+      const target = tabs.find((t) => t.id === id);
+      if (!target || target.kind !== "table") return;
+      void loadTableTab(id, target.database, target.table);
+    },
+    [loadTableTab, tabs]
   );
 
   const runQuery = useCallback(
@@ -225,59 +509,116 @@ export function useWorkspace() {
         return;
       }
 
-      const statement = sqlOverride ?? sql;
+      if (!activeTab) return;
+
+      if (activeTab.kind === "table") {
+        await loadTableTab(activeTab.id, activeTab.database, activeTab.table);
+        return;
+      }
+
+      const tabId = activeTab.id;
+      const statement = sqlOverride ?? activeTab.sql;
       const startedAt = Date.now();
       isRunningRef.current = true;
       cancelRequestedRef.current = false;
-      setQueryState({ status: "running", startedAt, cancelling: false });
+
+      updateTab(tabId, (tab) =>
+        tab.kind === "query"
+          ? {
+              ...tab,
+              queryState: { status: "running", startedAt, cancelling: false },
+            }
+          : tab
+      );
 
       try {
         const result = await executeQuery(statement);
-        if (result.columns.length > 0) {
-          setQueryState({ status: "rows", result });
-        } else {
-          setQueryState({
-            status: "affected",
-            affectedRows: result.affectedRows,
-            elapsedMs: result.elapsedMs,
-          });
-        }
+        const nextState: QueryState =
+          result.columns.length > 0
+            ? { status: "rows", result }
+            : {
+                status: "affected",
+                affectedRows: result.affectedRows,
+                elapsedMs: result.elapsedMs,
+              };
+        updateTab(tabId, (tab) =>
+          tab.kind === "query" ? { ...tab, queryState: nextState } : tab
+        );
       } catch (err) {
         const appErr = normalizeAppError(err);
         if (
           cancelRequestedRef.current ||
           appErr.message.toLowerCase() === "query cancelled"
         ) {
-          setQueryState({
-            status: "cancelled",
-            elapsedMs: Math.max(0, Date.now() - startedAt),
-          });
+          updateTab(tabId, (tab) =>
+            tab.kind === "query"
+              ? {
+                  ...tab,
+                  queryState: {
+                    status: "cancelled",
+                    elapsedMs: Math.max(0, Date.now() - startedAt),
+                  },
+                }
+              : tab
+          );
           toast.info("Query cancelled");
         } else {
-          setQueryState({ status: "error", error: appErr });
+          updateTab(tabId, (tab) =>
+            tab.kind === "query"
+              ? { ...tab, queryState: { status: "error", error: appErr } }
+              : tab
+          );
         }
       } finally {
         isRunningRef.current = false;
         cancelRequestedRef.current = false;
       }
     },
-    [activeConnectionId, openNewConnection, sql]
+    [activeConnectionId, activeTab, loadTableTab, openNewConnection, updateTab]
   );
 
   const cancelRunningQuery = useCallback(async () => {
     if (!isRunningRef.current || cancelRequestedRef.current) return;
 
     cancelRequestedRef.current = true;
-    setQueryState((prev) =>
-      prev.status === "running" ? { ...prev, cancelling: true } : prev
+    setTabs((prev) =>
+      prev.map((tab) => {
+        if (tab.kind === "query" && tab.queryState.status === "running") {
+          return {
+            ...tab,
+            queryState: { ...tab.queryState, cancelling: true },
+          };
+        }
+        if (tab.kind === "table" && tab.dataState.status === "running") {
+          return {
+            ...tab,
+            dataState: { ...tab.dataState, cancelling: true },
+          };
+        }
+        return tab;
+      })
     );
 
     try {
       await cancelQuery();
     } catch (err) {
       cancelRequestedRef.current = false;
-      setQueryState((prev) =>
-        prev.status === "running" ? { ...prev, cancelling: false } : prev
+      setTabs((prev) =>
+        prev.map((tab) => {
+          if (tab.kind === "query" && tab.queryState.status === "running") {
+            return {
+              ...tab,
+              queryState: { ...tab.queryState, cancelling: false },
+            };
+          }
+          if (tab.kind === "table" && tab.dataState.status === "running") {
+            return {
+              ...tab,
+              dataState: { ...tab.dataState, cancelling: false },
+            };
+          }
+          return tab;
+        })
       );
       toast.error(normalizeAppError(err).message);
     }
@@ -286,9 +627,25 @@ export function useWorkspace() {
   return {
     connections,
     activeConnection,
-    sql,
-    setSql,
-    queryState,
+    tabs,
+    activeTab,
+    activeTabId,
+    setActiveTabId,
+    openQueryTab,
+    openTableTab,
+    closeTab,
+    setActiveQuerySql,
+    setTableTabView,
+    refreshTableTab,
+    databases,
+    selectedDatabase,
+    tables,
+    isLoadingSchema,
+    schemaError,
+    selectDatabase,
+    refreshSchema,
+    isRunning,
+    isCancelling,
     dialogOpen,
     editingConnection,
     setDialogOpen: handleDialogOpenChange,

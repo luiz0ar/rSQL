@@ -4,6 +4,8 @@ import type {
   ConnectionSummary,
   QueryResult,
   SaveConnectionInput,
+  TableDetails,
+  TableSummary,
   TestConnectionInput,
   UpdateConnectionInput,
 } from "@/types/db";
@@ -65,4 +67,26 @@ export async function executeQuery(sql: string): Promise<QueryResult> {
 
 export async function cancelQuery(): Promise<void> {
   return invoke<void>("cancel");
+}
+
+export async function listDatabases(): Promise<string[]> {
+  return invoke<string[]>("list_databases");
+}
+
+export async function listTables(database: string): Promise<TableSummary[]> {
+  return invoke<TableSummary[]>("list_tables", { database });
+}
+
+export async function describeTable(
+  database: string,
+  table: string
+): Promise<TableDetails> {
+  return invoke<TableDetails>("describe_table", { database, table });
+}
+
+export async function previewTable(
+  database: string,
+  table: string
+): Promise<QueryResult> {
+  return invoke<QueryResult>("preview_table", { database, table });
 }

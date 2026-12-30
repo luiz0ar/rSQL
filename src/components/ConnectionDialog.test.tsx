@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
@@ -349,11 +349,12 @@ describe("ConnectionDialog", () => {
     );
 
     // Localhost default should not show remote unencrypted warning
-    expect(screen.queryByText(/connection is unencrypted/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/connection is unencrypted/i)
+    ).not.toBeInTheDocument();
 
-    const hostInput = screen.getByLabelText(/^host$/i);
-    await user.clear(hostInput);
-    await user.type(hostInput, "db.example.com");
+    const hostInput = await screen.findByLabelText(/^host$/i);
+    fireEvent.change(hostInput, { target: { value: "db.example.com" } });
 
     expect(
       await screen.findByText(/connection is unencrypted/i)
@@ -361,9 +362,11 @@ describe("ConnectionDialog", () => {
 
     // Enabling SSL hides the warning
     await user.click(screen.getByRole("checkbox", { name: /use ssl/i }));
-    expect(
-      screen.queryByText(/connection is unencrypted/i)
-    ).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        screen.queryByText(/connection is unencrypted/i)
+      ).not.toBeInTheDocument();
+    });
     expect(await axe(container)).toHaveNoViolations();
   });
 });

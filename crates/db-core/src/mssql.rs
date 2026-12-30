@@ -15,7 +15,7 @@ use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
 use tracing::{debug, info, warn};
 
 use crate::config::{ConnectionConfig, SslMode};
-use crate::error::DbError;
+use crate::error::{DbError, format_io_error_en};
 use crate::result::{MAX_ROWS, QueryResult};
 use crate::schema::{ColumnDetail, IndexDetail, TableDetails, TableSummary};
 
@@ -446,9 +446,9 @@ async fn open_client(config: &ConnectionConfig) -> Result<Client<Compat<TcpStrea
     let addr = tds.get_addr();
     let tcp = TcpStream::connect(addr)
         .await
-        .map_err(|err| DbError::Connection(err.to_string()))?;
+        .map_err(|err| DbError::Connection(format_io_error_en(&err)))?;
     tcp.set_nodelay(true)
-        .map_err(|err| DbError::Connection(err.to_string()))?;
+        .map_err(|err| DbError::Connection(format_io_error_en(&err)))?;
 
     let mut client = Client::connect(tds, tcp.compat_write()).await?;
     // Cap SELECT output on the server at MAX_ROWS + 1 (does not affect INSERT/UPDATE/DELETE

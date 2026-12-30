@@ -107,8 +107,54 @@ fn format_driver_error(err: mysql_async::DriverError) -> String {
 
 fn format_io_error(err: mysql_async::IoError) -> String {
     match err {
-        mysql_async::IoError::Io(io_err) => io_err.to_string(),
+        mysql_async::IoError::Io(io_err) => format_io_error_en(&io_err),
         mysql_async::IoError::Tls(tls_err) => format!("TLS error: {tls_err}"),
+    }
+}
+
+/// Formats an OS I/O error in consistent English, avoiding localized Windows
+/// `FormatMessageW` strings (e.g. `os error 10061` in pt-BR).
+#[must_use]
+pub(crate) fn format_io_error_en(err: &std::io::Error) -> String {
+    format_io_kind_en(err.kind(), err.raw_os_error())
+}
+
+#[must_use]
+pub(crate) fn format_io_kind_en(kind: std::io::ErrorKind, raw_os_error: Option<i32>) -> String {
+    use std::io::ErrorKind;
+
+    match kind {
+        ErrorKind::ConnectionRefused => {
+            "Connection refused. Verify that the database server is running and listening on the configured host and port.".to_owned()
+        }
+        ErrorKind::TimedOut => {
+            "Connection timed out. Check the host, port, and firewall rules.".to_owned()
+        }
+        ErrorKind::ConnectionReset => "Connection was reset by the server.".to_owned(),
+        ErrorKind::ConnectionAborted => "Connection was aborted.".to_owned(),
+        ErrorKind::UnexpectedEof => "Connection closed unexpectedly by the server.".to_owned(),
+        ErrorKind::HostUnreachable | ErrorKind::NetworkUnreachable => {
+            "Host or network is unreachable.".to_owned()
+        }
+        ErrorKind::AddrNotAvailable => "Target address is not available.".to_owned(),
+        ErrorKind::PermissionDenied => {
+            "Permission denied while opening the network connection.".to_owned()
+        }
+        ErrorKind::NotFound => "Required file or host was not found.".to_owned(),
+        _ => match raw_os_error {
+            Some(10061) => {
+                "Connection refused. Verify that the database server is running and listening on the configured host and port.".to_owned()
+            }
+            Some(10060) => {
+                "Connection timed out. Check the host, port, and firewall rules.".to_owned()
+            }
+            Some(10054) => "Connection was reset by the server.".to_owned(),
+            Some(11001 | 11002 | 11004) => {
+                "Could not resolve hostname. Check the host address.".to_owned()
+            }
+            Some(code) => format!("Network I/O error (OS error {code})."),
+            None => format!("Network I/O error ({kind:?})."),
+        },
     }
 }
 
@@ -124,6 +170,13 @@ impl From<tokio_postgres::Error> for DbError {
                 message: db_err.message().to_owned(),
             };
         }
+        let mut source = std::error::Error::source(&err);
+        while let Some(inner) = source {
+            if let Some(io_err) = inner.downcast_ref::<std::io::Error>() {
+                return Self::Connection(format_io_error_en(io_err));
+            }
+            source = inner.source();
+        }
         Self::Connection(err.to_string())
     }
 }
@@ -135,7 +188,9 @@ impl From<tiberius::error::Error> for DbError {
                 number: token_err.code(),
                 message: token_err.message().to_owned(),
             },
-            tiberius::error::Error::Io { message, .. } => Self::Connection(message),
+            tiberius::error::Error::Io { kind, .. } => {
+                Self::Connection(format_io_kind_en(kind, None))
+            }
             tiberius::error::Error::Tls(message) => {
                 Self::Connection(format!("TLS error: {message}"))
             }
@@ -195,15 +250,19 @@ mod tests {
     }
 
     #[test]
-    fn strips_nested_io_error_prefixes() {
+    fn formats_localized_io_errors_in_english() {
         let mysql_err = mysql_async::Error::Io(mysql_async::IoError::Io(io::Error::new(
             io::ErrorKind::ConnectionRefused,
-            "connection refused",
+            "Nenhuma conexão pôde ser feita (os error 10061)",
         )));
 
         let app_err = AppError::from(&DbError::from(mysql_err));
         assert_eq!(app_err.code, None);
-        assert_eq!(app_err.message, "connection refused");
+        assert!(app_err.message.starts_with("Connection refused."));
+        assert!(!app_err.message.contains("Nenhuma"));
+
+        let dns_msg = format_io_kind_en(io::ErrorKind::Other, Some(11001));
+        assert!(dns_msg.contains("Could not resolve hostname"));
     }
 
     #[test]

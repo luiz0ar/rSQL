@@ -57,12 +57,8 @@ impl Session {
     }
 
     async fn connect_mysql(config: ConnectionConfig) -> Result<Self, DbError> {
-        info!(
-            host = %config.host,
-            port = config.port,
-            ssl = ?config.ssl,
-            "connecting to MySQL"
-        );
+        info!(ssl = ?config.ssl, "connecting to MySQL");
+        debug!(host = %config.host, port = config.port, "MySQL target endpoint");
 
         let opts = build_opts(&config);
         let mut conn = Conn::new(opts).await?;

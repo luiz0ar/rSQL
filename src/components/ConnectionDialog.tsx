@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertCircle, CheckCircle2, Loader2, Trash2 } from "lucide-react";
+import {
+  AlertCircle,
+  AlertTriangle,
+  CheckCircle2,
+  Loader2,
+  Trash2,
+} from "lucide-react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import {
   DATABASE_ENGINE_LABELS,
@@ -70,6 +76,12 @@ type ConnectionDialogProps = {
   serverError: AppError | null;
 };
 
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+
+function isLoopbackHost(host: string): boolean {
+  return LOOPBACK_HOSTS.has(host.trim().toLowerCase());
+}
+
 export function ConnectionDialog({
   open,
   editingConnection,
@@ -112,10 +124,16 @@ export function ConnectionDialog({
   });
 
   const watchedEngine = useWatch({ control, name: "engine" });
+  const watchedHost = useWatch({ control, name: "host" }) ?? "";
+  const watchedUseSsl = useWatch({ control, name: "useSsl" }) ?? false;
   const selectedEngine: DatabaseEngine =
     watchedEngine === "postgres" || watchedEngine === "mssql"
       ? watchedEngine
       : "mysql";
+  const showUnencryptedWarning =
+    !watchedUseSsl &&
+    watchedHost.trim().length > 0 &&
+    !isLoopbackHost(watchedHost);
 
   useEffect(() => {
     if (!open) {
@@ -342,7 +360,7 @@ export function ConnectionDialog({
                         ? "sa"
                         : "root"
                   }
-                  autoComplete="username"
+                  autoComplete="off"
                   aria-invalid={Boolean(errors.user)}
                   aria-describedby={errors.user ? "conn-user-error" : undefined}
                   {...register("user")}
@@ -363,7 +381,7 @@ export function ConnectionDialog({
                 <Input
                   id="conn-password"
                   type="password"
-                  autoComplete="current-password"
+                  autoComplete="new-password"
                   placeholder={
                     isEditMode ? "Leave blank to keep saved" : undefined
                   }
@@ -382,23 +400,41 @@ export function ConnectionDialog({
               />
             </div>
 
-            <div className="flex items-center gap-2 pt-1">
-              <Controller
-                control={control}
-                name="useSsl"
-                render={({ field }) => (
-                  <Checkbox
-                    id="conn-ssl"
-                    checked={field.value}
-                    onCheckedChange={(checked) =>
-                      field.onChange(Boolean(checked))
-                    }
+            <div className="space-y-2 pt-1">
+              <div className="flex items-center gap-2">
+                <Controller
+                  control={control}
+                  name="useSsl"
+                  render={({ field }) => (
+                    <Checkbox
+                      id="conn-ssl"
+                      checked={field.value}
+                      onCheckedChange={(checked) =>
+                        field.onChange(Boolean(checked))
+                      }
+                    />
+                  )}
+                />
+                <Label
+                  htmlFor="conn-ssl"
+                  className="cursor-pointer font-normal"
+                >
+                  Use SSL
+                </Label>
+              </div>
+              {showUnencryptedWarning && (
+                <p className="flex items-start gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-700 dark:text-amber-400">
+                  <AlertTriangle
+                    className="mt-0.5 size-3.5 shrink-0"
+                    aria-hidden="true"
                   />
-                )}
-              />
-              <Label htmlFor="conn-ssl" className="cursor-pointer font-normal">
-                Use SSL
-              </Label>
+                  <span>
+                    {selectedEngine === "mssql"
+                      ? "Server certificate is not verified while SSL is disabled. Enable SSL for remote servers."
+                      : "Connection is unencrypted. Enable SSL for remote servers containing sensitive data."}
+                  </span>
+                </p>
+              )}
             </div>
 
             <DialogFooter className="flex-row items-center justify-between gap-2 sm:justify-between">

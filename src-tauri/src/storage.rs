@@ -276,6 +276,27 @@ impl ConnectionStore {
         Ok(())
     }
 
+    /// Removes all saved connections from `connections.json` and deletes all stored credentials.
+    ///
+    /// # Errors
+    /// Returns [`StorageError`] if reading metadata, deleting credentials, or removing the file fails.
+    pub fn clear_all(&self) -> Result<(), StorageError> {
+        let connections = self.load_all()?;
+        for conn in &connections {
+            self.secrets.delete_password(&conn.id)?;
+        }
+        match fs::remove_file(&self.file_path) {
+            Ok(()) => {}
+            Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+            Err(err) => return Err(StorageError::Io(err)),
+        }
+        debug!(
+            count = connections.len(),
+            "cleared all local connection data"
+        );
+        Ok(())
+    }
+
     /// Resolves a saved connection's full [`ConnectionConfig`] (JSON metadata + keyring password).
     ///
     /// # Errors
@@ -582,6 +603,28 @@ mod tests {
         };
         assert_eq!(cfg.engine, db_core::DatabaseEngine::Mssql);
         assert_eq!(cfg.port, 1434);
+        Ok(())
+    }
+
+    #[test]
+    fn clears_all_connections_and_removes_file() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = TempDir::new()?;
+        let path = dir.path().join("connections.json");
+        let secrets = Arc::new(InMemorySecretStore::default());
+        let store =
+            ConnectionStore::new(path.clone(), Arc::clone(&secrets) as Arc<dyn SecretStore>);
+
+        store.save(sample_summary("conn-1"), &SecretString::from("pw-1"))?;
+        store.save(sample_summary("conn-2"), &SecretString::from("pw-2"))?;
+        assert!(path.exists());
+        assert!(secrets.contains("conn-1"));
+        assert!(secrets.contains("conn-2"));
+
+        store.clear_all()?;
+        assert!(!path.exists());
+        assert!(!secrets.contains("conn-1"));
+        assert!(!secrets.contains("conn-2"));
+        assert_eq!(store.load_all()?, Vec::<ConnectionSummary>::new());
         Ok(())
     }
 

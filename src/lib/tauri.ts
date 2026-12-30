@@ -51,6 +51,10 @@ export async function deleteConnection(id: string): Promise<void> {
   return invoke<void>("delete_connection", { id });
 }
 
+export async function clearAllData(): Promise<void> {
+  return invoke<void>("clear_all_data");
+}
+
 export async function testConnection(
   input: TestConnectionInput
 ): Promise<void> {

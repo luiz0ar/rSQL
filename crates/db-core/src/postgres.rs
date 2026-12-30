@@ -58,12 +58,8 @@ impl PostgresCancel {
 
 impl PostgresSession {
     pub(crate) async fn connect(config: &ConnectionConfig) -> Result<Self, DbError> {
-        info!(
-            host = %config.host,
-            port = config.port,
-            ssl = ?config.ssl,
-            "connecting to PostgreSQL"
-        );
+        info!(ssl = ?config.ssl, "connecting to PostgreSQL");
+        debug!(host = %config.host, port = config.port, "PostgreSQL target endpoint");
 
         let mut pg = Config::new();
         pg.host(&config.host)

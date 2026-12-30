@@ -44,12 +44,8 @@ impl MssqlCancel {
 
 impl MssqlSession {
     pub(crate) async fn connect(config: &ConnectionConfig) -> Result<Self, DbError> {
-        info!(
-            host = %config.host,
-            port = config.port,
-            ssl = ?config.ssl,
-            "connecting to SQL Server"
-        );
+        info!(ssl = ?config.ssl, "connecting to SQL Server");
+        debug!(host = %config.host, port = config.port, "SQL Server target endpoint");
 
         let client = open_client(config).await?;
         debug!("connected to SQL Server");

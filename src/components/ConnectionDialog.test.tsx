@@ -328,4 +328,42 @@ describe("ConnectionDialog", () => {
       "Error 1045: Access denied for user"
     );
   });
+
+  it("warns when SSL is disabled for a remote host and hides warning when SSL is enabled", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <ConnectionDialog
+        open={true}
+        editingConnection={null}
+        onOpenChange={vi.fn()}
+        onTestConnection={vi.fn()}
+        onConnect={vi.fn()}
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
+        isTesting={false}
+        testSucceeded={false}
+        isSubmitting={false}
+        isDeleting={false}
+        serverError={null}
+      />
+    );
+
+    // Localhost default should not show remote unencrypted warning
+    expect(screen.queryByText(/connection is unencrypted/i)).not.toBeInTheDocument();
+
+    const hostInput = screen.getByLabelText(/^host$/i);
+    await user.clear(hostInput);
+    await user.type(hostInput, "db.example.com");
+
+    expect(
+      await screen.findByText(/connection is unencrypted/i)
+    ).toBeInTheDocument();
+
+    // Enabling SSL hides the warning
+    await user.click(screen.getByRole("checkbox", { name: /use ssl/i }));
+    expect(
+      screen.queryByText(/connection is unencrypted/i)
+    ).not.toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
+  });
 });

@@ -33,7 +33,7 @@ pub struct SaveConnectionInput {
     pub host: String,
     pub port: u16,
     pub user: String,
-    pub password: String,
+    pub password: SecretString,
     pub database: Option<String>,
     pub use_ssl: bool,
 }
@@ -66,7 +66,7 @@ pub struct UpdateConnectionInput {
     pub host: String,
     pub port: u16,
     pub user: String,
-    pub password: Option<String>,
+    pub password: Option<SecretString>,
     pub database: Option<String>,
     pub use_ssl: bool,
 }
@@ -100,7 +100,7 @@ pub struct TestConnectionInput {
     pub host: String,
     pub port: u16,
     pub user: String,
-    pub password: Option<String>,
+    pub password: Option<SecretString>,
     pub database: Option<String>,
     pub use_ssl: bool,
 }
@@ -141,7 +141,7 @@ impl ValidatedConnection {
             &input.host,
             input.port,
             &input.user,
-            SecretString::from(input.password),
+            input.password,
             input.database,
             input.use_ssl,
         )
@@ -243,7 +243,7 @@ mod tests {
             host: "localhost".to_owned(),
             port: 3307,
             user: "rsql".to_owned(),
-            password: "very-secret-password".to_owned(),
+            password: SecretString::from("very-secret-password"),
             database: Some("  rsql_test  ".to_owned()),
             use_ssl: false,
         }

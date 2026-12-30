@@ -34,6 +34,7 @@ pub fn run() {
             commands::save_connection,
             commands::update_connection,
             commands::delete_connection,
+            commands::clear_all_data,
             commands::connect,
             commands::execute,
             commands::cancel,

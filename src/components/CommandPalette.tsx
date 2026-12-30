@@ -10,6 +10,7 @@ import {
   RefreshCw,
   Square,
   Sun,
+  Trash2,
   X,
 } from "lucide-react";
 import { DatabaseIcon } from "@/components/DatabaseIcon";
@@ -47,6 +48,7 @@ type CommandPaletteProps = {
   onToggleTheme: () => void;
   onResetSystemTheme: () => void;
   onOpenShortcuts: () => void;
+  onRequestClearAllData?: () => void;
 };
 
 export function CommandPalette({
@@ -69,6 +71,7 @@ export function CommandPalette({
   onToggleTheme,
   onResetSystemTheme,
   onOpenShortcuts,
+  onRequestClearAllData,
 }: CommandPaletteProps) {
   const runAndClose = (action: () => void) => {
     onOpenChange(false);
@@ -185,6 +188,26 @@ export function CommandPalette({
               <CommandShortcut>F1</CommandShortcut>
             </CommandItem>
           </CommandGroup>
+
+          {onRequestClearAllData && (
+            <>
+              <CommandSeparator />
+              <CommandGroup heading="Privacy & Data">
+                <CommandItem
+                  disabled={isRunning}
+                  onSelect={() => runAndClose(onRequestClearAllData)}
+                >
+                  <Trash2
+                    className="size-4 text-destructive"
+                    aria-hidden="true"
+                  />
+                  <span className="text-destructive">
+                    Clear all local data...
+                  </span>
+                </CommandItem>
+              </CommandGroup>
+            </>
+          )}
         </CommandList>
       </Command>
     </CommandDialog>

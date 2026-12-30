@@ -26,7 +26,7 @@ pub async fn test_connection(
     state: State<'_, AppState>,
 ) -> Result<(), AppError> {
     let resolved_password = match (input.password, input.id.as_deref()) {
-        (Some(pw), _) => SecretString::from(pw),
+        (Some(pw), _) => pw,
         (None, Some(id)) => state
             .store
             .get_password(id)
@@ -86,7 +86,7 @@ pub async fn update_connection(
     input: UpdateConnectionInput,
     state: State<'_, AppState>,
 ) -> Result<(), AppError> {
-    let new_password = input.password.map(SecretString::from);
+    let new_password = input.password;
     let effective_password = match &new_password {
         Some(pw) => pw.clone(),
         None => state
@@ -145,6 +145,24 @@ pub async fn delete_connection(id: String, state: State<'_, AppState>) -> Result
     }
 
     info!(connection_id = %id, "deleted connection");
+    Ok(())
+}
+
+/// Permanently deletes all saved connections, Windows Credential Manager secrets,
+/// `connections.json`, and clears any active/pending database sessions.
+#[tauri::command]
+pub async fn clear_all_data(state: State<'_, AppState>) -> Result<(), AppError> {
+    state
+        .store
+        .clear_all()
+        .map_err(|err| AppError::from(&err))?;
+
+    *state.active_connection_id.lock().await = None;
+    *state.active_cancel.lock().await = None;
+    *state.active_session.lock().await = None;
+    *state.pending_session.lock().await = None;
+
+    info!("cleared all local connection metadata, credentials, and active sessions");
     Ok(())
 }
 

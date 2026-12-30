@@ -1,8 +1,12 @@
 use db_core::{AppError, DbError, QueryResult, Session};
+use secrecy::SecretString;
 use tauri::State;
 use tracing::info;
 
-use crate::state::{AppState, ConnectionSummary, SaveConnectionInput, ValidatedConnection};
+use crate::state::{
+    AppState, ConnectionSummary, SaveConnectionInput, TestConnectionInput, UpdateConnectionInput,
+    ValidatedConnection,
+};
 
 /// Lists all saved connections from disk without passwords.
 #[tauri::command]
@@ -13,10 +17,35 @@ pub async fn list_connections(
 }
 
 /// Tests connectivity and credentials without persisting anything or changing the active session.
+///
+/// When editing an existing connection (`id: Some(...)`) and leaving `password` as `None`,
+/// resolves the stored secret from Windows Credential Manager.
 #[tauri::command]
-pub async fn test_connection(input: SaveConnectionInput) -> Result<(), AppError> {
-    let validated =
-        ValidatedConnection::try_from_input(input).map_err(|err| AppError::from(&err))?;
+pub async fn test_connection(
+    input: TestConnectionInput,
+    state: State<'_, AppState>,
+) -> Result<(), AppError> {
+    let resolved_password = match (input.password, input.id.as_deref()) {
+        (Some(pw), _) => SecretString::from(pw),
+        (None, Some(id)) => state
+            .store
+            .get_password(id)
+            .map_err(|err| AppError::from(&err))?,
+        (None, None) => SecretString::from(String::new()),
+    };
+
+    let validated = ValidatedConnection::build(
+        input.id.unwrap_or_default(),
+        &input.name,
+        &input.host,
+        input.port,
+        &input.user,
+        resolved_password,
+        input.database,
+        input.use_ssl,
+    )
+    .map_err(|err| AppError::from(&err))?;
+
     let _session = Session::connect(validated.to_config())
         .await
         .map_err(|err| AppError::from(&err))?;
@@ -34,7 +63,6 @@ pub async fn save_connection(
     let validated =
         ValidatedConnection::try_from_input(input).map_err(|err| AppError::from(&err))?;
 
-    // Verify live connectivity before persisting so broken credentials are never saved.
     let session = Session::connect(validated.to_config())
         .await
         .map_err(|err| AppError::from(&err))?;
@@ -48,6 +76,74 @@ pub async fn save_connection(
     *state.pending_session.lock().await = Some((id.clone(), session));
     info!(connection_id = %id, "verified and saved connection");
     Ok(id)
+}
+
+/// Verifies updated connection settings against MySQL, persists metadata (and optional new password),
+/// and caches the verified session for the immediately following `connect(id)` call.
+#[tauri::command]
+pub async fn update_connection(
+    input: UpdateConnectionInput,
+    state: State<'_, AppState>,
+) -> Result<(), AppError> {
+    let new_password = input.password.map(SecretString::from);
+    let effective_password = match &new_password {
+        Some(pw) => pw.clone(),
+        None => state
+            .store
+            .get_password(&input.id)
+            .map_err(|err| AppError::from(&err))?,
+    };
+
+    let validated = ValidatedConnection::build(
+        input.id.clone(),
+        &input.name,
+        &input.host,
+        input.port,
+        &input.user,
+        effective_password,
+        input.database,
+        input.use_ssl,
+    )
+    .map_err(|err| AppError::from(&err))?;
+
+    let session = Session::connect(validated.to_config())
+        .await
+        .map_err(|err| AppError::from(&err))?;
+
+    state
+        .store
+        .update(validated.summary, new_password.as_ref())
+        .map_err(|err| AppError::from(&err))?;
+
+    *state.pending_session.lock().await = Some((input.id.clone(), session));
+    info!(connection_id = %input.id, "verified and updated connection");
+    Ok(())
+}
+
+/// Deletes a saved connection from JSON and Windows Credential Manager.
+///
+/// Clears the active session if the deleted connection was currently active.
+#[tauri::command]
+pub async fn delete_connection(id: String, state: State<'_, AppState>) -> Result<(), AppError> {
+    state
+        .store
+        .delete(&id)
+        .map_err(|err| AppError::from(&err))?;
+
+    let mut active_id = state.active_connection_id.lock().await;
+    if active_id.as_deref() == Some(id.as_str()) {
+        *active_id = None;
+        *state.active_cancel.lock().await = None;
+        *state.active_session.lock().await = None;
+    }
+
+    let mut pending = state.pending_session.lock().await;
+    if pending.as_ref().is_some_and(|(pid, _)| pid == &id) {
+        *pending = None;
+    }
+
+    info!(connection_id = %id, "deleted connection");
+    Ok(())
 }
 
 /// Connects to a previously saved connection by ID and makes it the active session.
@@ -85,6 +181,7 @@ pub async fn connect(id: String, state: State<'_, AppState>) -> Result<(), AppEr
     let cancel_handle = session.cancel_handle();
     *state.active_cancel.lock().await = Some(cancel_handle);
     *state.active_session.lock().await = Some(session);
+    *state.active_connection_id.lock().await = Some(id.clone());
     info!(connection_id = %id, "active session connected");
     Ok(())
 }

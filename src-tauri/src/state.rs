@@ -21,7 +21,7 @@ pub struct ConnectionSummary {
     pub use_ssl: bool,
 }
 
-/// Input payload for `save_connection` and `test_connection` matching SPEC §4 and §6.
+/// Input payload for `save_connection` matching SPEC §4 and §6.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SaveConnectionInput {
@@ -48,6 +48,68 @@ impl fmt::Debug for SaveConnectionInput {
     }
 }
 
+/// Input payload for `update_connection`.
+///
+/// When `password` is `None`, the existing password in Windows Credential Manager is preserved.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateConnectionInput {
+    pub id: String,
+    pub name: String,
+    pub host: String,
+    pub port: u16,
+    pub user: String,
+    pub password: Option<String>,
+    pub database: Option<String>,
+    pub use_ssl: bool,
+}
+
+impl fmt::Debug for UpdateConnectionInput {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("UpdateConnectionInput")
+            .field("id", &self.id)
+            .field("name", &self.name)
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("user", &self.user)
+            .field("password", &"[REDACTED]")
+            .field("database", &self.database)
+            .field("use_ssl", &self.use_ssl)
+            .finish()
+    }
+}
+
+/// Input payload for `test_connection`.
+///
+/// When `id` is `Some` and `password` is `None`, the stored password is resolved from Credential Manager.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TestConnectionInput {
+    pub id: Option<String>,
+    pub name: String,
+    pub host: String,
+    pub port: u16,
+    pub user: String,
+    pub password: Option<String>,
+    pub database: Option<String>,
+    pub use_ssl: bool,
+}
+
+impl fmt::Debug for TestConnectionInput {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TestConnectionInput")
+            .field("id", &self.id)
+            .field("name", &self.name)
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("user", &self.user)
+            .field("password", &"[REDACTED]")
+            .field("database", &self.database)
+            .field("use_ssl", &self.use_ssl)
+            .finish()
+    }
+}
+
 /// Validated connection record ready to be tested or persisted.
 #[derive(Clone)]
 pub struct ValidatedConnection {
@@ -56,35 +118,58 @@ pub struct ValidatedConnection {
 }
 
 impl ValidatedConnection {
-    /// Builds a validated [`ValidatedConnection`] from IPC input.
+    /// Builds a validated [`ValidatedConnection`] from `save_connection` IPC input.
     ///
     /// # Errors
     /// Returns [`DbError::InvalidConfig`] when required fields are blank or port is `0`.
     pub fn try_from_input(input: SaveConnectionInput) -> Result<Self, DbError> {
-        let name = input.name.trim().to_owned();
-        if name.is_empty() {
+        Self::build(
+            Uuid::new_v4().to_string(),
+            &input.name,
+            &input.host,
+            input.port,
+            &input.user,
+            SecretString::from(input.password),
+            input.database,
+            input.use_ssl,
+        )
+    }
+
+    /// Builds a validated [`ValidatedConnection`] with an explicit ID and resolved password.
+    ///
+    /// # Errors
+    /// Returns [`DbError::InvalidConfig`] when required fields are blank or port is `0`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn build(
+        id: String,
+        name: &str,
+        host: &str,
+        port: u16,
+        user: &str,
+        password: SecretString,
+        database: Option<String>,
+        use_ssl: bool,
+    ) -> Result<Self, DbError> {
+        let trimmed_name = name.trim().to_owned();
+        if trimmed_name.is_empty() {
             return Err(DbError::InvalidConfig("connection name must not be empty"));
         }
 
-        let database = input
-            .database
+        let clean_db = database
             .map(|db| db.trim().to_owned())
             .filter(|db| !db.is_empty());
 
         let summary = ConnectionSummary {
-            id: Uuid::new_v4().to_string(),
-            name,
-            host: input.host.trim().to_owned(),
-            port: input.port,
-            user: input.user.trim().to_owned(),
-            database,
-            use_ssl: input.use_ssl,
+            id,
+            name: trimmed_name,
+            host: host.trim().to_owned(),
+            port,
+            user: user.trim().to_owned(),
+            database: clean_db,
+            use_ssl,
         };
 
-        let validated = Self {
-            summary,
-            password: SecretString::from(input.password),
-        };
+        let validated = Self { summary, password };
         validated.to_config().validate()?;
         Ok(validated)
     }
@@ -114,6 +199,7 @@ impl ValidatedConnection {
 pub struct AppState {
     pub store: ConnectionStore,
     pub pending_session: Mutex<Option<(String, Session)>>,
+    pub active_connection_id: Mutex<Option<String>>,
     pub active_session: Mutex<Option<Session>>,
     pub active_cancel: Mutex<Option<CancelHandle>>,
 }
@@ -124,6 +210,7 @@ impl AppState {
         Self {
             store,
             pending_session: Mutex::new(None),
+            active_connection_id: Mutex::new(None),
             active_session: Mutex::new(None),
             active_cancel: Mutex::new(None),
         }

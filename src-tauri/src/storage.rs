@@ -30,6 +30,9 @@ pub enum StorageError {
 
     #[error("saved password was not found in the Windows Credential Manager")]
     MissingCredential,
+
+    #[error("connection not found")]
+    NotFound,
 }
 
 impl From<&StorageError> for AppError {
@@ -60,7 +63,7 @@ pub trait SecretStore: Send + Sync {
     /// Returns [`StorageError::MissingCredential`] or [`StorageError::Credential`].
     fn get_password(&self, connection_id: &str) -> Result<SecretString, StorageError>;
 
-    /// Removes the saved password for `connection_id` (used for rollback on failed JSON writes).
+    /// Removes the saved password for `connection_id`.
     ///
     /// # Errors
     /// Returns [`StorageError::Credential`] if deletion fails for a reason other than missing entry.
@@ -164,6 +167,14 @@ impl ConnectionStore {
         Ok(parsed.connections)
     }
 
+    /// Retrieves the stored password for `connection_id` from [`SecretStore`].
+    ///
+    /// # Errors
+    /// Returns [`StorageError::MissingCredential`] or [`StorageError::Credential`].
+    pub fn get_password(&self, connection_id: &str) -> Result<SecretString, StorageError> {
+        self.secrets.get_password(connection_id)
+    }
+
     /// Saves `summary` to JSON (atomically) and `password` exclusively to [`SecretStore`].
     ///
     /// Rolls back the credential entry if writing `connections.json` fails.
@@ -193,6 +204,75 @@ impl ConnectionStore {
         }
 
         debug!(connection_id = %saved_id, "persisted connection metadata and credential");
+        Ok(())
+    }
+
+    /// Updates an existing connection's metadata and optionally replaces its stored password.
+    ///
+    /// If `new_password` is `Some`, updates [`SecretStore`] first and rolls back to the
+    /// previous password if writing `connections.json` fails.
+    ///
+    /// # Errors
+    /// Returns [`StorageError::NotFound`] if the connection ID does not exist, or [`StorageError`]
+    /// on credential/IO failure.
+    pub fn update(
+        &self,
+        summary: ConnectionSummary,
+        new_password: Option<&SecretString>,
+    ) -> Result<(), StorageError> {
+        let mut connections = self.load_all()?;
+        let Some(slot) = connections.iter_mut().find(|c| c.id == summary.id) else {
+            return Err(StorageError::NotFound);
+        };
+
+        let conn_id = summary.id.clone();
+        let previous_password = if let Some(pw) = new_password {
+            let prev = self.secrets.get_password(&conn_id).ok();
+            self.secrets.set_password(&conn_id, pw)?;
+            Some(prev)
+        } else {
+            None
+        };
+
+        *slot = summary;
+
+        if let Err(err) = write_connections_atomic(&self.file_path, &connections) {
+            if let Some(prev_opt) = previous_password {
+                let rollback_res = match prev_opt {
+                    Some(prev) => self.secrets.set_password(&conn_id, &prev),
+                    None => self.secrets.delete_password(&conn_id),
+                };
+                if let Err(rollback_err) = rollback_res {
+                    warn!(
+                        connection_id = %conn_id,
+                        error = %rollback_err,
+                        "failed to roll back previous credential after JSON update error"
+                    );
+                }
+            }
+            return Err(err);
+        }
+
+        debug!(connection_id = %conn_id, "updated connection metadata");
+        Ok(())
+    }
+
+    /// Removes a connection from `connections.json` and deletes its stored credential.
+    ///
+    /// # Errors
+    /// Returns [`StorageError::NotFound`] if the connection ID does not exist, or [`StorageError`]
+    /// on IO/credential failure.
+    pub fn delete(&self, id: &str) -> Result<(), StorageError> {
+        let mut connections = self.load_all()?;
+        let before = connections.len();
+        connections.retain(|c| c.id != id);
+        if connections.len() == before {
+            return Err(StorageError::NotFound);
+        }
+
+        write_connections_atomic(&self.file_path, &connections)?;
+        self.secrets.delete_password(id)?;
+        debug!(connection_id = %id, "deleted connection metadata and credential");
         Ok(())
     }
 
@@ -239,8 +319,6 @@ fn write_connections_atomic(
 
     let tmp_path = file_path.with_extension("json.tmp");
     fs::write(&tmp_path, json)?;
-    // On Windows, `fs::rename` fails if the destination exists unless replaced;
-    // remove destination only after the temp file is fully written, or replace via rename.
     if file_path.exists() {
         fs::remove_file(file_path)?;
     }
@@ -338,12 +416,10 @@ mod tests {
             ConnectionStore::new(path.clone(), Arc::clone(&secrets) as Arc<dyn SecretStore>);
         store.save(sample_summary("conn-1"), &SecretString::from(secret_text))?;
 
-        // Raw JSON file on disk must never contain the password or a password field.
         let raw_json = fs::read_to_string(&path)?;
         assert!(!raw_json.contains(secret_text));
         assert!(!raw_json.contains("password"));
 
-        // Simulate app restart with a fresh ConnectionStore pointing to the same file and secrets.
         let reopened = ConnectionStore::new(path, secrets);
         let list = reopened.load_all()?;
         assert_eq!(list.len(), 1);
@@ -359,9 +435,74 @@ mod tests {
     }
 
     #[test]
+    fn updates_metadata_keeping_existing_password_when_none()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let dir = TempDir::new()?;
+        let path = dir.path().join("connections.json");
+        let secrets = Arc::new(InMemorySecretStore::default());
+        let store = ConnectionStore::new(path, secrets);
+
+        store.save(sample_summary("conn-1"), &SecretString::from("original_pw"))?;
+
+        let mut updated = sample_summary("conn-1");
+        updated.name = "Renamed Docker".to_owned();
+        updated.port = 3308;
+        store.update(updated, None)?;
+
+        let Some(cfg) = store.load_config("conn-1")? else {
+            panic!("expected updated config");
+        };
+        assert_eq!(cfg.port, 3308);
+        assert_eq!(cfg.password.expose_secret(), "original_pw");
+        assert_eq!(store.load_all()?[0].name, "Renamed Docker");
+        Ok(())
+    }
+
+    #[test]
+    fn updates_password_in_secret_store_without_leaking_to_json()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let dir = TempDir::new()?;
+        let path = dir.path().join("connections.json");
+        let secrets = Arc::new(InMemorySecretStore::default());
+        let store = ConnectionStore::new(path.clone(), secrets);
+
+        store.save(sample_summary("conn-1"), &SecretString::from("old_pw"))?;
+        let new_pw = SecretString::from("Rotated_New_Pass_99!");
+        store.update(sample_summary("conn-1"), Some(&new_pw))?;
+
+        let raw_json = fs::read_to_string(&path)?;
+        assert!(!raw_json.contains("Rotated_New_Pass_99!"));
+
+        let Some(cfg) = store.load_config("conn-1")? else {
+            panic!("expected updated config");
+        };
+        assert_eq!(cfg.password.expose_secret(), "Rotated_New_Pass_99!");
+        Ok(())
+    }
+
+    #[test]
+    fn deletes_connection_from_json_and_secret_store() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = TempDir::new()?;
+        let path = dir.path().join("connections.json");
+        let secrets = Arc::new(InMemorySecretStore::default());
+        let store = ConnectionStore::new(path, Arc::clone(&secrets) as Arc<dyn SecretStore>);
+
+        store.save(sample_summary("conn-1"), &SecretString::from("pw"))?;
+        assert!(secrets.contains("conn-1"));
+
+        store.delete("conn-1")?;
+        assert_eq!(store.load_all()?, Vec::<ConnectionSummary>::new());
+        assert!(!secrets.contains("conn-1"));
+        assert!(matches!(
+            store.delete("conn-1"),
+            Err(StorageError::NotFound)
+        ));
+        Ok(())
+    }
+
+    #[test]
     fn rolls_back_secret_when_json_write_fails() -> Result<(), Box<dyn std::error::Error>> {
         let dir = TempDir::new()?;
-        // Pointing file_path at an existing directory forces fs::write / rename to fail.
         let invalid_target = dir.path().join("not_a_file");
         fs::create_dir(&invalid_target)?;
 

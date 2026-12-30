@@ -24,5 +24,24 @@ services:
       timeout: 3s
       retries: 20
 
+  postgres:
+    image: postgres:17
+    container_name: rsql-postgres
+    environment:
+      POSTGRES_DB: rsql_test
+      POSTGRES_USER: rsql
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rsql_pass}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rsql -d rsql_test"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
 volumes:
   mysql-data: {}
+  postgres-data: {}

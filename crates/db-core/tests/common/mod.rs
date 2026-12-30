@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use db_core::{ConnectionConfig, Session, SslMode};
+use db_core::{ConnectionConfig, DatabaseEngine, Session, SslMode};
 use secrecy::SecretString;
 
 pub fn test_config() -> ConnectionConfig {
@@ -11,6 +11,7 @@ pub fn test_config() -> ConnectionConfig {
     let password = std::env::var("MYSQL_PASSWORD").unwrap_or_else(|_| "rsql_pass".to_owned());
 
     ConnectionConfig {
+        engine: DatabaseEngine::MySql,
         host: "localhost".to_owned(),
         port,
         user: "rsql".to_owned(),

@@ -21,6 +21,9 @@ pub enum DbError {
     #[error("MySQL error {code}: {message}")]
     Server { code: u16, message: String },
 
+    #[error("PostgreSQL error {sqlstate}: {message}")]
+    PostgresServer { sqlstate: String, message: String },
+
     #[error("query cancelled")]
     Cancelled,
 }
@@ -38,6 +41,10 @@ impl From<&DbError> for AppError {
             DbError::Server { code, message } => Self {
                 code: Some(*code),
                 message: message.clone(),
+            },
+            DbError::PostgresServer { sqlstate, message } => Self {
+                code: None,
+                message: format!("[{sqlstate}] {message}"),
             },
             DbError::Connection(message) => Self {
                 code: None,
@@ -95,6 +102,22 @@ fn format_io_error(err: mysql_async::IoError) -> String {
     match err {
         mysql_async::IoError::Io(io_err) => io_err.to_string(),
         mysql_async::IoError::Tls(tls_err) => format!("TLS error: {tls_err}"),
+    }
+}
+
+impl From<tokio_postgres::Error> for DbError {
+    fn from(err: tokio_postgres::Error) -> Self {
+        if let Some(db_err) = err.as_db_error() {
+            let sqlstate = db_err.code().code();
+            if sqlstate == "57014" {
+                return Self::Cancelled;
+            }
+            return Self::PostgresServer {
+                sqlstate: sqlstate.to_owned(),
+                message: db_err.message().to_owned(),
+            };
+        }
+        Self::Connection(err.to_string())
     }
 }
 

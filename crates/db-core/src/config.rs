@@ -2,13 +2,37 @@ use std::fmt;
 use std::path::PathBuf;
 
 use secrecy::SecretString;
+use serde::{Deserialize, Serialize};
 
 use crate::error::DbError;
 
 /// Default MySQL server port.
 pub const DEFAULT_PORT: u16 = 3306;
 
-/// TLS policy for a MySQL connection.
+/// Default PostgreSQL server port.
+pub const DEFAULT_POSTGRES_PORT: u16 = 5432;
+
+/// Supported database engines.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DatabaseEngine {
+    #[default]
+    MySql,
+    Postgres,
+}
+
+impl DatabaseEngine {
+    /// Default TCP port for this engine.
+    #[must_use]
+    pub const fn default_port(self) -> u16 {
+        match self {
+            Self::MySql => DEFAULT_PORT,
+            Self::Postgres => DEFAULT_POSTGRES_PORT,
+        }
+    }
+}
+
+/// TLS policy for a database connection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SslMode {
     /// Plain TCP connection without TLS.
@@ -17,9 +41,10 @@ pub enum SslMode {
     Required,
 }
 
-/// Parameters required to open a MySQL session.
+/// Parameters required to open a database session.
 #[derive(Clone)]
 pub struct ConnectionConfig {
+    pub engine: DatabaseEngine,
     pub host: String,
     pub port: u16,
     pub user: String,
@@ -52,6 +77,7 @@ impl ConnectionConfig {
 impl fmt::Debug for ConnectionConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ConnectionConfig")
+            .field("engine", &self.engine)
             .field("host", &self.host)
             .field("port", &self.port)
             .field("user", &self.user)
@@ -69,6 +95,7 @@ mod tests {
 
     fn valid_config() -> ConnectionConfig {
         ConnectionConfig {
+            engine: DatabaseEngine::MySql,
             host: "127.0.0.1".to_owned(),
             port: DEFAULT_PORT,
             user: "rsql".to_owned(),

@@ -1,4 +1,4 @@
-use db_core::{ConnectionConfig, DbError, Session, SslMode};
+use db_core::{ConnectionConfig, DatabaseEngine, DbError, Session, SslMode};
 use secrecy::SecretString;
 
 #[tokio::main]
@@ -14,6 +14,7 @@ async fn main() -> Result<(), DbError> {
     let password = std::env::var("MYSQL_PASSWORD").unwrap_or_else(|_| "rsql_pass".to_owned());
 
     let cfg = ConnectionConfig {
+        engine: DatabaseEngine::MySql,
         host: "localhost".to_owned(),
         port,
         user: "rsql".to_owned(),

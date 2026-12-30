@@ -59,6 +59,39 @@ export type TestConnectionInput = {
   useSsl: boolean;
 };
 
+export type ImportSource =
+  | "auto"
+  | "dbeaver"
+  | "datagrip"
+  | "heidisql"
+  | "beekeeper"
+  | "pgadmin"
+  | "workbench"
+  | "urls";
+
+export type ImportCandidatePreview = {
+  tempId: string;
+  engine: DatabaseEngine;
+  name: string;
+  host: string;
+  port: number;
+  user: string;
+  database: string | null;
+  useSsl: boolean;
+  hasPassword: boolean;
+  isDuplicate: boolean;
+};
+
+export type ImportPreviewResponse = {
+  detectedSource: ImportSource;
+  candidates: ImportCandidatePreview[];
+};
+
+export type ImportCommitResult = {
+  importedCount: number;
+  needingPasswordCount: number;
+};
+
 export type TableSummary = {
   name: string;
   tableType: string;

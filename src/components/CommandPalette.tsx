@@ -11,6 +11,7 @@ import {
   Square,
   Sun,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 import { DatabaseIcon } from "@/components/DatabaseIcon";
@@ -44,6 +45,7 @@ type CommandPaletteProps = {
   onToggleSidebar: () => void;
   onRefreshSchema: () => void;
   onOpenNewConnection: () => void;
+  onOpenImportConnections?: () => void;
   onSelectConnection: (id: string) => void;
   onToggleTheme: () => void;
   onResetSystemTheme: () => void;
@@ -67,6 +69,7 @@ export function CommandPalette({
   onToggleSidebar,
   onRefreshSchema,
   onOpenNewConnection,
+  onOpenImportConnections,
   onSelectConnection,
   onToggleTheme,
   onResetSystemTheme,
@@ -140,6 +143,14 @@ export function CommandPalette({
               <span>New connection</span>
               <CommandShortcut>Ctrl+N</CommandShortcut>
             </CommandItem>
+            {onOpenImportConnections && (
+              <CommandItem
+                onSelect={() => runAndClose(onOpenImportConnections)}
+              >
+                <Upload className="size-4" aria-hidden="true" />
+                <span>Import connections...</span>
+              </CommandItem>
+            )}
             {connections.map((conn) => (
               <CommandItem
                 key={conn.id}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { CommandPalette } from "@/components/CommandPalette";
 import { ConnectionDialog } from "@/components/ConnectionDialog";
+import { ImportConnectionsDialog } from "@/components/ImportConnectionsDialog";
 import { ResultPane } from "@/components/ResultPane";
 import { RsqlLogo } from "@/components/RsqlLogo";
 import { SchemaSidebar } from "@/components/SchemaSidebar";
@@ -77,6 +78,9 @@ export function App() {
     updateAndConnect,
     removeConnection,
     clearAllLocalData,
+    previewImport,
+    commitImport,
+    clearImport,
     selectConnection,
     runQuery,
     cancelRunningQuery,
@@ -88,6 +92,7 @@ export function App() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [clearDataDialogOpen, setClearDataDialogOpen] = useState(false);
   const [isClearingData, setIsClearingData] = useState(false);
   const editorRef = useRef<SqlEditorHandle | null>(null);
@@ -163,6 +168,7 @@ export function App() {
       if (event.key === "Escape") {
         const hasOpenOverlay =
           dialogOpen ||
+          importDialogOpen ||
           paletteOpen ||
           shortcutsOpen ||
           clearDataDialogOpen ||
@@ -240,6 +246,7 @@ export function App() {
     dialogOpen,
     focusEditor,
     handleOpenQueryTab,
+    importDialogOpen,
     isCancelling,
     isRunning,
     openNewConnection,
@@ -337,6 +344,7 @@ export function App() {
         onSelectConnection={(id) => void handleSelectConnection(id)}
         onEditConnection={(conn) => openEditConnection(conn)}
         onOpenNewConnection={openNewConnection}
+        onOpenImportConnections={() => setImportDialogOpen(true)}
         onOpenCommandPalette={() => {
           setShortcutsOpen(false);
           setPaletteOpen(true);
@@ -415,6 +423,7 @@ export function App() {
         onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
         onRefreshSchema={() => void refreshSchema()}
         onOpenNewConnection={openNewConnection}
+        onOpenImportConnections={() => setImportDialogOpen(true)}
         onSelectConnection={(id) => void handleSelectConnection(id)}
         onToggleTheme={toggleTheme}
         onResetSystemTheme={resetToSystemTheme}
@@ -423,6 +432,14 @@ export function App() {
       />
 
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+
+      <ImportConnectionsDialog
+        open={importDialogOpen}
+        onOpenChange={setImportDialogOpen}
+        onPreview={previewImport}
+        onCommit={commitImport}
+        onClearPending={clearImport}
+      />
 
       <AlertDialog
         open={clearDataDialogOpen}

@@ -2,6 +2,9 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   AppError,
   ConnectionSummary,
+  ImportCommitResult,
+  ImportPreviewResponse,
+  ImportSource,
   QueryResult,
   SaveConnectionInput,
   TableDetails,
@@ -53,6 +56,28 @@ export async function deleteConnection(id: string): Promise<void> {
 
 export async function clearAllData(): Promise<void> {
   return invoke<void>("clear_all_data");
+}
+
+export async function previewImportConnections(
+  content: string,
+  source: ImportSource = "auto"
+): Promise<ImportPreviewResponse> {
+  return invoke<ImportPreviewResponse>("preview_import_connections", {
+    content,
+    source,
+  });
+}
+
+export async function commitImportConnections(
+  selectedIds: string[]
+): Promise<ImportCommitResult> {
+  return invoke<ImportCommitResult>("commit_import_connections", {
+    selectedIds,
+  });
+}
+
+export async function clearPendingImport(): Promise<void> {
+  return invoke<void>("clear_pending_import");
 }
 
 export async function testConnection(

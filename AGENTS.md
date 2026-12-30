@@ -1,12 +1,12 @@
 # AGENTS.md
 
 ## Overview
-rSQL: a lightweight desktop client (Windows) to connect to MySQL, PostgreSQL, and SQL Server instances, write SQL, run it and see the result. Full specification in [SPEC.md](SPEC.md).
+rSQL: a lightweight cross-platform desktop client (Windows, macOS, Linux) to connect to MySQL, PostgreSQL, and SQL Server instances, write SQL, run it and see the result. Full specification in [SPEC.md](SPEC.md).
 
 ## Stack
 - Desktop: Tauri 2 (`src-tauri`, v2.13). Frontend: React 19, TypeScript (strict), Vite 6, Tailwind CSS v4, shadcn/ui (`base-nova` / `@base-ui/react`), CodeMirror 6 (`MySQL`, `PostgreSQL` & `MSSQL` dialects), TanStack Virtual, React Hook Form + Zod.
 - Core: Rust crate `db-core` (no UI dependency), `mysql_async` 0.37 (`minimal-rust`, `native-tls-tls`), `tokio-postgres` 0.7 + `postgres-native-tls` 0.5, `tiberius-ng` 0.14 (`native-tls`, `tds73`, `chrono`, `rust_decimal`), Tokio.
-- Passwords: `secrecy` in memory; `keyring` v3 (`windows-native`, Windows Credential Manager) in `src-tauri/src/storage.rs`.
+- Passwords: `secrecy` in memory; `keyring` v3 (`windows-native`, `apple-native`, `sync-secret-service`) in `src-tauri/src/storage.rs`.
 - Rust edition 2024, `stable` toolchain (`rustc 1.101.0`) pinned in `rust-toolchain.toml`.
 - JS/TS: **pnpm** (`12.31.0`, package manager) and **bun** (`1.5.0`, runtime; no `node` on PATH).
 
@@ -23,7 +23,7 @@ package.json        frontend scripts (pnpm + bun)
 pnpm-workspace.yaml pnpm build-script allowlist (esbuild: false)
 components.json     shadcn/ui config (base-nova, Tailwind v4)
 crates/db-core/     Rust core (#![forbid(unsafe_code)], no unwrap/expect)
-src-tauri/          thin Tauri 2 shell (state, storage, 12 commands, minimal capabilities/CSP)
+src-tauri/          thin Tauri 2 shell (state, storage, importers/, 16 commands, minimal capabilities/CSP)
 src/                React frontend (types/, lib/, hooks/, components/, components/ui/)
 docker/mysql/       MySQL init SQL (fixtures) and test certs (git-ignored)
 docker/postgres/    PostgreSQL init SQL (fixtures)
@@ -66,12 +66,12 @@ cargo run -p db-core --example run_sql -- "SELECT * FROM users"
 - Frontend uses shadcn/ui primitives (added via `bunx shadcn@latest add ...`), decoupled hooks (`useWorkspace`) vs presentational components, and discriminated unions (`QueryState`).
 
 ## Tests
-- Rust: 26 `db-core` unit + 38 `db-core` integration (`execute.rs` + `schema.rs` against Docker MySQL 3307, `postgres.rs` against Docker PostgreSQL 5433, `mssql.rs` against Docker SQL Server 1434, fail loudly if down) + 14 `src-tauri` unit/storage tests (including legacy JSON `engine` default, MSSQL persistence, edit/delete, and real Windows Credential Manager round-trip).
-- Frontend: 39 Vitest tests across 11 suites (`connectionSchema`, `sqlStatement`, `useTheme`, `TopBar`, `TabBar`, `SchemaSidebar`, `TableStructureView`, `ResultPane`, `CommandPalette`, `ConnectionDialog`, `App` — all UI suites verified with `vitest-axe`).
+- Rust: 26 `db-core` unit + 38 `db-core` integration (`execute.rs` + `schema.rs` against Docker MySQL 3307, `postgres.rs` against Docker PostgreSQL 5433, `mssql.rs` against Docker SQL Server 1434, fail loudly if down) + 34 `src-tauri` unit/storage/importer tests (fail-fast engine check across 7 third-party formats, batch import + rollback, and real OS keychain round-trip).
+- Frontend: 48 Vitest tests across 13 suites (`connectionSchema`, `sqlStatement`, `useTheme`, `RsqlLogo`, `TopBar`, `TabBar`, `SchemaSidebar`, `TableStructureView`, `ResultPane`, `CommandPalette`, `ConnectionDialog`, `ImportConnectionsDialog`, `App` — all UI suites verified with `vitest-axe`).
 - TDD flow: failing test first, then the smallest change that passes.
 
 ## Security
-- Metadata lives in `%APPDATA%\com.rsql.app\connections.json` (versioned JSON, no password field); passwords live only in Windows Credential Manager (`com.rsql.app`) and Rust `SecretString`, never sent to the frontend or logged.
+- Metadata lives in the OS app config dir (`com.rsql.app/connections.json`, versioned JSON, no password field); passwords live only in the OS keychain (`com.rsql.app`) and Rust `SecretString`, never sent to the frontend or logged.
 - With "Use SSL" on (`SslMode::Required`): validate certificate and hostname, no fallback to plaintext.
 - Restrictive Tauri CSP and minimal capability (`core:default` only).
 - Never commit `.env`, `docker/mysql/certs/`, passwords or real data. `Cargo.lock` and `pnpm-lock.yaml` are committed.

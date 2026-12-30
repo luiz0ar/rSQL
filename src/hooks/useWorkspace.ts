@@ -3,6 +3,8 @@ import { toast } from "sonner";
 import {
   cancelQuery,
   clearAllData,
+  clearPendingImport,
+  commitImportConnections,
   connect,
   deleteConnection,
   describeTable,
@@ -11,6 +13,7 @@ import {
   listDatabases,
   listTables,
   normalizeAppError,
+  previewImportConnections,
   previewTable,
   saveConnection,
   testConnection,
@@ -20,6 +23,9 @@ import type {
   AppError,
   ConnectionSummary,
   DatabaseEngine,
+  ImportCommitResult,
+  ImportPreviewResponse,
+  ImportSource,
   QueryState,
   QueryTab,
   SaveConnectionInput,
@@ -728,6 +734,51 @@ export function useWorkspace() {
     }
   }, []);
 
+  const previewImport = useCallback(
+    async (
+      content: string,
+      source: ImportSource
+    ): Promise<ImportPreviewResponse> => {
+      try {
+        return await previewImportConnections(content, source);
+      } catch (err) {
+        throw normalizeAppError(err);
+      }
+    },
+    []
+  );
+
+  const commitImport = useCallback(
+    async (selectedIds: string[]): Promise<ImportCommitResult | null> => {
+      try {
+        const result = await commitImportConnections(selectedIds);
+        const updated = await listConnections();
+        setConnections(updated);
+        if (result.importedCount > 0) {
+          const noun =
+            result.importedCount === 1 ? "connection" : "connections";
+          const suffix =
+            result.needingPasswordCount > 0
+              ? " You'll be prompted for passwords on first connect."
+              : "";
+          toast.success(
+            `Imported ${result.importedCount} ${noun}.${suffix}`
+          );
+        }
+        return result;
+      } catch (err) {
+        throw normalizeAppError(err);
+      }
+    },
+    []
+  );
+
+  const clearImport = useCallback(() => {
+    void clearPendingImport().catch(() => {
+      // Best-effort cleanup of temporary Rust import buffer.
+    });
+  }, []);
+
   return {
     connections,
     activeConnection,
@@ -766,6 +817,9 @@ export function useWorkspace() {
     updateAndConnect,
     removeConnection,
     clearAllLocalData,
+    previewImport,
+    commitImport,
+    clearImport,
     selectConnection,
     runQuery,
     cancelRunningQuery,

@@ -8,6 +8,7 @@ import {
   Plus,
   RefreshCw,
   Square,
+  Upload,
 } from "lucide-react";
 import { DatabaseIcon } from "@/components/DatabaseIcon";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,7 @@ type TopBarProps = {
   onSelectConnection: (id: string) => void;
   onEditConnection: (connection: ConnectionSummary) => void;
   onOpenNewConnection: () => void;
+  onOpenImportConnections?: () => void;
   onOpenCommandPalette: () => void;
   onRun: () => void;
   onCancel: () => void;
@@ -49,6 +51,7 @@ export function TopBar({
   onSelectConnection,
   onEditConnection,
   onOpenNewConnection,
+  onOpenImportConnections,
   onOpenCommandPalette,
   onRun,
   onCancel,
@@ -156,6 +159,12 @@ export function TopBar({
               <Plus className="mr-2 size-4" aria-hidden="true" />
               New connection...
             </DropdownMenuItem>
+            {onOpenImportConnections && (
+              <DropdownMenuItem onClick={onOpenImportConnections}>
+                <Upload className="mr-2 size-4" aria-hidden="true" />
+                Import connections...
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

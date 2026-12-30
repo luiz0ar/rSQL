@@ -9,7 +9,40 @@ Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
   value: () => null,
 });
 
-// jsdom lacks PointerEvent, which @base-ui/react Checkbox dispatches on click.
+// jsdom lacks PointerEvent, which @base-ui/react uses for Checkbox and Menu triggers.
 if (typeof window.PointerEvent === "undefined") {
-  window.PointerEvent = MouseEvent as unknown as typeof PointerEvent;
+  class PointerEventPolyfill extends MouseEvent {
+    pointerType: string;
+    constructor(type: string, params: PointerEventInit = {}) {
+      super(type, params);
+      this.pointerType = params.pointerType ?? "mouse";
+    }
+  }
+  window.PointerEvent = PointerEventPolyfill as unknown as typeof PointerEvent;
+}
+
+// jsdom lacks ResizeObserver (used by react-resizable-panels).
+if (typeof globalThis.ResizeObserver === "undefined") {
+  globalThis.ResizeObserver = class ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+}
+
+// jsdom lacks matchMedia (used by sonner / theme queries).
+if (typeof window.matchMedia !== "function") {
+  Object.defineProperty(window, "matchMedia", {
+    writable: true,
+    value: (query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    }),
+  });
 }

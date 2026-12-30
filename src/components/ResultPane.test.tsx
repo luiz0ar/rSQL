@@ -25,16 +25,47 @@ describe("ResultPane", () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
-  it("shows executing status while running", async () => {
+  it("shows executing status with Esc hint while running", async () => {
     const { container } = render(
       <ResultPane
         isConnected={true}
-        queryState={{ status: "running" }}
+        queryState={{ status: "running", startedAt: Date.now(), cancelling: false }}
         onOpenNewConnection={vi.fn()}
       />
     );
 
-    expect(screen.getByRole("status")).toHaveTextContent(/executing query/i);
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent(/executing query/i);
+    expect(status).toHaveTextContent(/esc/i);
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("shows cancelling status while cancellation is in progress", async () => {
+    const { container } = render(
+      <ResultPane
+        isConnected={true}
+        queryState={{ status: "running", startedAt: Date.now(), cancelling: true }}
+        onOpenNewConnection={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent(/cancelling query/i);
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("shows calm neutral status when query is cancelled", async () => {
+    const { container } = render(
+      <ResultPane
+        isConnected={true}
+        queryState={{ status: "cancelled", elapsedMs: 420 }}
+        onOpenNewConnection={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Query cancelled · 420 ms"
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(await axe(container)).toHaveNoViolations();
   });
 
@@ -67,7 +98,6 @@ describe("ResultPane", () => {
     expect(screen.getByRole("cell", { name: "Ana" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "0xDEADBEEF" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "NULL" })).toBeInTheDocument();
-    // Row 3 has empty strings, not NULL — only one NULL cell should exist.
     expect(screen.getAllByText("NULL")).toHaveLength(1);
     expect(await axe(container)).toHaveNoViolations();
   });

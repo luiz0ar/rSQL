@@ -1,5 +1,9 @@
 import * as z from "zod";
-import type { SaveConnectionInput } from "@/types/db";
+import type {
+  SaveConnectionInput,
+  TestConnectionInput,
+  UpdateConnectionInput,
+} from "@/types/db";
 
 export const DEFAULT_MYSQL_PORT = 3306;
 
@@ -20,17 +24,56 @@ export const connectionFormSchema = z.object({
 export type ConnectionFormValues = z.input<typeof connectionFormSchema>;
 export type ParsedConnectionForm = z.output<typeof connectionFormSchema>;
 
+function normalizeDatabase(database?: string): string | null {
+  const trimmed = database?.trim() ?? "";
+  return trimmed.length > 0 ? trimmed : null;
+}
+
 export function toSaveConnectionInput(
   parsed: ParsedConnectionForm
 ): SaveConnectionInput {
-  const db = parsed.database?.trim() ?? "";
   return {
     name: parsed.name,
     host: parsed.host,
     port: parsed.port,
     user: parsed.user,
     password: parsed.password,
-    database: db.length > 0 ? db : null,
+    database: normalizeDatabase(parsed.database),
+    useSsl: parsed.useSsl,
+  };
+}
+
+export function toUpdateConnectionInput(
+  id: string,
+  parsed: ParsedConnectionForm
+): UpdateConnectionInput {
+  return {
+    id,
+    name: parsed.name,
+    host: parsed.host,
+    port: parsed.port,
+    user: parsed.user,
+    password: parsed.password.length > 0 ? parsed.password : null,
+    database: normalizeDatabase(parsed.database),
+    useSsl: parsed.useSsl,
+  };
+}
+
+export function toTestConnectionInput(
+  editingId: string | null,
+  parsed: ParsedConnectionForm
+): TestConnectionInput {
+  return {
+    id: editingId,
+    name: parsed.name,
+    host: parsed.host,
+    port: parsed.port,
+    user: parsed.user,
+    password:
+      editingId !== null && parsed.password.length === 0
+        ? null
+        : parsed.password,
+    database: normalizeDatabase(parsed.database),
     useSsl: parsed.useSsl,
   };
 }

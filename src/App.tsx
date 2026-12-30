@@ -14,7 +14,7 @@ import {
 import { Toaster } from "@/components/ui/sonner";
 import { useTheme } from "@/hooks/useTheme";
 import { useWorkspace } from "@/hooks/useWorkspace";
-import type { SaveConnectionInput } from "@/types/db";
+import type { SaveConnectionInput, UpdateConnectionInput } from "@/types/db";
 
 export function App() {
   const {
@@ -24,15 +24,20 @@ export function App() {
     setSql,
     queryState,
     dialogOpen,
+    editingConnection,
     setDialogOpen,
     isConnecting,
     isTesting,
+    isDeleting,
     testSucceeded,
     isSwitchingConnection,
     connectionError,
     openNewConnection,
+    openEditConnection,
     testConnectionInput,
     connectAndSave,
+    updateAndConnect,
+    removeConnection,
     selectConnection,
     runQuery,
     cancelRunningQuery,
@@ -57,16 +62,24 @@ export function App() {
 
   const handleConnectAndSave = useCallback(
     async (input: SaveConnectionInput) => {
-      await connectAndSave(input);
-      focusEditor();
+      const ok = await connectAndSave(input);
+      if (ok) focusEditor();
     },
     [connectAndSave, focusEditor]
   );
 
+  const handleUpdateAndConnect = useCallback(
+    async (input: UpdateConnectionInput) => {
+      const ok = await updateAndConnect(input);
+      if (ok) focusEditor();
+    },
+    [focusEditor, updateAndConnect]
+  );
+
   const handleSelectConnection = useCallback(
     async (id: string) => {
-      await selectConnection(id);
-      focusEditor();
+      const ok = await selectConnection(id);
+      if (ok) focusEditor();
     },
     [focusEditor, selectConnection]
   );
@@ -86,7 +99,11 @@ export function App() {
           dialogOpen ||
           paletteOpen ||
           shortcutsOpen ||
-          Boolean(document.querySelector('[role="dialog"], [role="menu"]'));
+          Boolean(
+            document.querySelector(
+              '[role="dialog"], [role="alertdialog"], [role="menu"]'
+            )
+          );
         if (
           !hasOpenOverlay &&
           !event.defaultPrevented &&
@@ -156,6 +173,7 @@ export function App() {
         isRunning={isRunning}
         isCancelling={isCancelling}
         onSelectConnection={(id) => void handleSelectConnection(id)}
+        onEditConnection={(conn) => openEditConnection(conn)}
         onOpenNewConnection={openNewConnection}
         onOpenCommandPalette={() => {
           setShortcutsOpen(false);
@@ -196,12 +214,16 @@ export function App() {
 
       <ConnectionDialog
         open={dialogOpen}
+        editingConnection={editingConnection}
         onOpenChange={setDialogOpen}
         onTestConnection={testConnectionInput}
         onConnect={handleConnectAndSave}
+        onUpdate={handleUpdateAndConnect}
+        onDelete={removeConnection}
         isTesting={isTesting}
         testSucceeded={testSucceeded}
         isSubmitting={isConnecting}
+        isDeleting={isDeleting}
         serverError={connectionError}
       />
 

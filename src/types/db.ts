@@ -31,6 +31,28 @@ export type SaveConnectionInput = {
   useSsl: boolean;
 };
 
+export type UpdateConnectionInput = {
+  id: string;
+  name: string;
+  host: string;
+  port: number;
+  user: string;
+  password: string | null;
+  database: string | null;
+  useSsl: boolean;
+};
+
+export type TestConnectionInput = {
+  id: string | null;
+  name: string;
+  host: string;
+  port: number;
+  user: string;
+  password: string | null;
+  database: string | null;
+  useSsl: boolean;
+};
+
 export type QueryState =
   | { status: "idle" }
   | { status: "running"; startedAt: number; cancelling: boolean }

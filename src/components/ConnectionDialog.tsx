@@ -1,7 +1,18 @@
+import { useEffect, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2, Trash2 } from "lucide-react";
 import { Controller, useForm } from "react-hook-form";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -18,36 +29,58 @@ import {
   connectionFormSchema,
   DEFAULT_MYSQL_PORT,
   toSaveConnectionInput,
+  toTestConnectionInput,
+  toUpdateConnectionInput,
   type ConnectionFormValues,
   type ParsedConnectionForm,
 } from "@/lib/connectionSchema";
-import type { AppError, SaveConnectionInput } from "@/types/db";
+import type {
+  AppError,
+  ConnectionSummary,
+  SaveConnectionInput,
+  TestConnectionInput,
+  UpdateConnectionInput,
+} from "@/types/db";
 
 type ConnectionDialogProps = {
   open: boolean;
+  editingConnection: ConnectionSummary | null;
   onOpenChange: (open: boolean) => void;
-  onTestConnection: (input: SaveConnectionInput) => Promise<void>;
+  onTestConnection: (input: TestConnectionInput) => Promise<void>;
   onConnect: (input: SaveConnectionInput) => Promise<void>;
+  onUpdate: (input: UpdateConnectionInput) => Promise<void>;
+  onDelete: (id: string) => Promise<void>;
   isTesting: boolean;
   testSucceeded: boolean;
   isSubmitting: boolean;
+  isDeleting: boolean;
   serverError: AppError | null;
 };
 
 export function ConnectionDialog({
   open,
+  editingConnection,
   onOpenChange,
   onTestConnection,
   onConnect,
+  onUpdate,
+  onDelete,
   isTesting,
   testSucceeded,
   isSubmitting,
+  isDeleting,
   serverError,
 }: ConnectionDialogProps) {
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+
+  const isEditMode = editingConnection !== null;
+
   const {
     register,
     handleSubmit,
     control,
+    reset,
+    setFocus,
     formState: { errors },
   } = useForm<ConnectionFormValues, unknown, ParsedConnectionForm>({
     resolver: zodResolver(connectionFormSchema),
@@ -62,198 +95,313 @@ export function ConnectionDialog({
     },
   });
 
-  const isBusy = isSubmitting || isTesting;
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
 
-  const submitConnect = handleSubmit(async (parsed) => {
-    await onConnect(toSaveConnectionInput(parsed));
+    if (editingConnection) {
+      reset({
+        name: editingConnection.name,
+        host: editingConnection.host,
+        port: editingConnection.port,
+        user: editingConnection.user,
+        password: "",
+        database: editingConnection.database ?? "",
+        useSsl: editingConnection.useSsl,
+      });
+      if (serverError) {
+        window.requestAnimationFrame(() => setFocus("password"));
+      }
+    } else {
+      reset({
+        name: "",
+        host: "localhost",
+        port: DEFAULT_MYSQL_PORT,
+        user: "",
+        password: "",
+        database: "",
+        useSsl: false,
+      });
+    }
+  }, [editingConnection, open, reset, serverError, setFocus]);
+
+  const isBusy = isSubmitting || isTesting || isDeleting;
+
+  const submitPrimary = handleSubmit(async (parsed) => {
+    if (editingConnection) {
+      await onUpdate(toUpdateConnectionInput(editingConnection.id, parsed));
+    } else {
+      await onConnect(toSaveConnectionInput(parsed));
+    }
   });
 
   const submitTest = handleSubmit(async (parsed) => {
-    await onTestConnection(toSaveConnectionInput(parsed));
+    await onTestConnection(
+      toTestConnectionInput(editingConnection?.id ?? null, parsed)
+    );
   });
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>New connection</DialogTitle>
-          <DialogDescription>
-            Connect to a MySQL server. Passwords are stored only in the Windows
-            Credential Manager and never returned to the UI.
-          </DialogDescription>
-        </DialogHeader>
+    <>
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {isEditMode ? "Edit connection" : "New connection"}
+            </DialogTitle>
+            <DialogDescription>
+              {isEditMode
+                ? "Update connection settings. Leave Password blank to keep the saved password in Windows Credential Manager."
+                : "Connect to a MySQL server. Passwords are stored only in the Windows Credential Manager and never returned to the UI."}
+            </DialogDescription>
+          </DialogHeader>
 
-        <form onSubmit={submitConnect} noValidate className="space-y-4">
-          {serverError && (
-            <Alert variant="destructive">
-              <AlertCircle className="size-4" aria-hidden="true" />
-              <AlertDescription className="font-mono text-xs">
-                {serverError.code !== null
-                  ? `Error ${serverError.code}: ${serverError.message}`
-                  : serverError.message}
-              </AlertDescription>
-            </Alert>
-          )}
-
-          {testSucceeded && !serverError && (
-            <div
-              role="status"
-              className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-400"
-            >
-              <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
-              <span>Connection successful</span>
-            </div>
-          )}
-
-          <div className="space-y-1.5">
-            <Label htmlFor="conn-name">Name</Label>
-            <Input
-              id="conn-name"
-              placeholder="Local MySQL"
-              autoComplete="off"
-              aria-invalid={Boolean(errors.name)}
-              aria-describedby={errors.name ? "conn-name-error" : undefined}
-              {...register("name")}
-            />
-            {errors.name && (
-              <p
-                id="conn-name-error"
-                className="text-xs text-destructive"
-                role="alert"
-              >
-                {errors.name.message}
-              </p>
+          <form onSubmit={submitPrimary} noValidate className="space-y-4">
+            {serverError && (
+              <Alert variant="destructive">
+                <AlertCircle className="size-4" aria-hidden="true" />
+                <AlertDescription className="font-mono text-xs">
+                  {serverError.code !== null
+                    ? `Error ${serverError.code}: ${serverError.message}`
+                    : serverError.message}
+                </AlertDescription>
+              </Alert>
             )}
-          </div>
 
-          <div className="grid grid-cols-3 gap-3">
-            <div className="col-span-2 space-y-1.5">
-              <Label htmlFor="conn-host">Host</Label>
+            {testSucceeded && !serverError && (
+              <output className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-400">
+                <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+                <span>Connection successful</span>
+              </output>
+            )}
+
+            <div className="space-y-1.5">
+              <Label htmlFor="conn-name">Name</Label>
               <Input
-                id="conn-host"
-                placeholder="localhost"
+                id="conn-name"
+                placeholder="Local MySQL"
                 autoComplete="off"
-                aria-invalid={Boolean(errors.host)}
-                aria-describedby={errors.host ? "conn-host-error" : undefined}
-                {...register("host")}
+                aria-invalid={Boolean(errors.name)}
+                aria-describedby={errors.name ? "conn-name-error" : undefined}
+                {...register("name")}
               />
-              {errors.host && (
+              {errors.name && (
                 <p
-                  id="conn-host-error"
+                  id="conn-name-error"
                   className="text-xs text-destructive"
                   role="alert"
                 >
-                  {errors.host.message}
+                  {errors.name.message}
                 </p>
               )}
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="conn-port">Port</Label>
-              <Input
-                id="conn-port"
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={65535}
-                aria-invalid={Boolean(errors.port)}
-                aria-describedby={errors.port ? "conn-port-error" : undefined}
-                {...register("port")}
-              />
-              {errors.port && (
-                <p
-                  id="conn-port-error"
-                  className="text-xs text-destructive"
-                  role="alert"
-                >
-                  {errors.port.message}
-                </p>
-              )}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="conn-user">User</Label>
-              <Input
-                id="conn-user"
-                placeholder="root"
-                autoComplete="username"
-                aria-invalid={Boolean(errors.user)}
-                aria-describedby={errors.user ? "conn-user-error" : undefined}
-                {...register("user")}
-              />
-              {errors.user && (
-                <p
-                  id="conn-user-error"
-                  className="text-xs text-destructive"
-                  role="alert"
-                >
-                  {errors.user.message}
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="conn-password">Password</Label>
-              <Input
-                id="conn-password"
-                type="password"
-                autoComplete="current-password"
-                {...register("password")}
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="conn-database">Database (optional)</Label>
-            <Input
-              id="conn-database"
-              placeholder="rsql_test"
-              autoComplete="off"
-              {...register("database")}
-            />
-          </div>
-
-          <div className="flex items-center gap-2 pt-1">
-            <Controller
-              control={control}
-              name="useSsl"
-              render={({ field }) => (
-                <Checkbox
-                  id="conn-ssl"
-                  checked={field.value}
-                  onCheckedChange={(checked) => field.onChange(Boolean(checked))}
+            <div className="grid grid-cols-3 gap-3">
+              <div className="col-span-2 space-y-1.5">
+                <Label htmlFor="conn-host">Host</Label>
+                <Input
+                  id="conn-host"
+                  placeholder="localhost"
+                  autoComplete="off"
+                  aria-invalid={Boolean(errors.host)}
+                  aria-describedby={errors.host ? "conn-host-error" : undefined}
+                  {...register("host")}
                 />
-              )}
-            />
-            <Label htmlFor="conn-ssl" className="cursor-pointer font-normal">
-              Use SSL
-            </Label>
-          </div>
+                {errors.host && (
+                  <p
+                    id="conn-host-error"
+                    className="text-xs text-destructive"
+                    role="alert"
+                  >
+                    {errors.host.message}
+                  </p>
+                )}
+              </div>
 
-          <DialogFooter className="gap-2 sm:gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={isBusy}
-              onClick={() => void submitTest()}
+              <div className="space-y-1.5">
+                <Label htmlFor="conn-port">Port</Label>
+                <Input
+                  id="conn-port"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={65535}
+                  aria-invalid={Boolean(errors.port)}
+                  aria-describedby={errors.port ? "conn-port-error" : undefined}
+                  {...register("port")}
+                />
+                {errors.port && (
+                  <p
+                    id="conn-port-error"
+                    className="text-xs text-destructive"
+                    role="alert"
+                  >
+                    {errors.port.message}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="conn-user">User</Label>
+                <Input
+                  id="conn-user"
+                  placeholder="root"
+                  autoComplete="username"
+                  aria-invalid={Boolean(errors.user)}
+                  aria-describedby={errors.user ? "conn-user-error" : undefined}
+                  {...register("user")}
+                />
+                {errors.user && (
+                  <p
+                    id="conn-user-error"
+                    className="text-xs text-destructive"
+                    role="alert"
+                  >
+                    {errors.user.message}
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="conn-password">Password</Label>
+                <Input
+                  id="conn-password"
+                  type="password"
+                  autoComplete="current-password"
+                  placeholder={
+                    isEditMode ? "Leave blank to keep saved" : undefined
+                  }
+                  {...register("password")}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="conn-database">Database (optional)</Label>
+              <Input
+                id="conn-database"
+                placeholder="rsql_test"
+                autoComplete="off"
+                {...register("database")}
+              />
+            </div>
+
+            <div className="flex items-center gap-2 pt-1">
+              <Controller
+                control={control}
+                name="useSsl"
+                render={({ field }) => (
+                  <Checkbox
+                    id="conn-ssl"
+                    checked={field.value}
+                    onCheckedChange={(checked) =>
+                      field.onChange(Boolean(checked))
+                    }
+                  />
+                )}
+              />
+              <Label htmlFor="conn-ssl" className="cursor-pointer font-normal">
+                Use SSL
+              </Label>
+            </div>
+
+            <DialogFooter className="flex-row items-center justify-between gap-2 sm:justify-between">
+              {isEditMode ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={isBusy}
+                  onClick={() => setConfirmDeleteOpen(true)}
+                  className="text-destructive hover:cursor-pointer hover:bg-destructive/10 hover:text-destructive"
+                >
+                  <Trash2 className="mr-1.5 size-3.5" aria-hidden="true" />
+                  Delete
+                </Button>
+              ) : (
+                <span />
+              )}
+
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isBusy}
+                  onClick={() => void submitTest()}
+                  className="hover:cursor-pointer"
+                >
+                  {isTesting && (
+                    <Loader2
+                      className="mr-2 size-4 animate-spin"
+                      aria-hidden="true"
+                    />
+                  )}
+                  {isTesting ? "Testing..." : "Test connection"}
+                </Button>
+
+                <Button
+                  type="submit"
+                  disabled={isBusy}
+                  className="hover:cursor-pointer"
+                >
+                  {isSubmitting && (
+                    <Loader2
+                      className="mr-2 size-4 animate-spin"
+                      aria-hidden="true"
+                    />
+                  )}
+                  {isSubmitting
+                    ? "Connecting..."
+                    : isEditMode
+                      ? "Save & Connect"
+                      : "Connect"}
+                </Button>
+              </div>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog
+        open={open && confirmDeleteOpen}
+        onOpenChange={setConfirmDeleteOpen}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete connection?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This removes{" "}
+              <span className="font-medium text-foreground">
+                {editingConnection?.name}
+              </span>{" "}
+              and its saved password from Windows Credential Manager.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              disabled={isDeleting}
+              className="hover:cursor-pointer"
             >
-              {isTesting && (
-                <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" />
-              )}
-              {isTesting ? "Testing..." : "Test connection"}
-            </Button>
-
-            <Button type="submit" disabled={isBusy}>
-              {isSubmitting && (
-                <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" />
-              )}
-              {isSubmitting ? "Connecting..." : "Connect"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={isDeleting}
+              className="hover:cursor-pointer"
+              onClick={() => {
+                if (editingConnection) {
+                  void onDelete(editingConnection.id);
+                }
+              }}
+            >
+              {isDeleting ? "Deleting..." : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }

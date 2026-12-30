@@ -1,4 +1,12 @@
-import { ChevronDown, CircleHelp, Loader2, Play, Plus, Square } from "lucide-react";
+import {
+  ChevronDown,
+  CircleHelp,
+  Loader2,
+  Pencil,
+  Play,
+  Plus,
+  Square,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -16,6 +24,7 @@ type TopBarProps = {
   isRunning: boolean;
   isCancelling: boolean;
   onSelectConnection: (id: string) => void;
+  onEditConnection: (connection: ConnectionSummary) => void;
   onOpenNewConnection: () => void;
   onOpenCommandPalette: () => void;
   onRun: () => void;
@@ -29,6 +38,7 @@ export function TopBar({
   isRunning,
   isCancelling,
   onSelectConnection,
+  onEditConnection,
   onOpenNewConnection,
   onOpenCommandPalette,
   onRun,
@@ -76,19 +86,34 @@ export function TopBar({
           />
         </DropdownMenuTrigger>
 
-        <DropdownMenuContent align="start" className="w-60">
+        <DropdownMenuContent align="start" className="w-64">
           {connections.map((conn) => (
-            <DropdownMenuItem
-              key={conn.id}
-              onClick={() => onSelectConnection(conn.id)}
-            >
-              <span className="flex w-full items-center justify-between gap-2">
-                <span className="truncate font-medium">{conn.name}</span>
-                <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
-                  {conn.host}:{conn.port}
+            <div key={conn.id} className="flex items-center gap-1">
+              <DropdownMenuItem
+                className="min-w-0 flex-1"
+                onClick={() => onSelectConnection(conn.id)}
+              >
+                <span className="flex w-full min-w-0 items-center justify-between gap-2">
+                  <span className="truncate font-medium">{conn.name}</span>
+                  <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
+                    {conn.host}:{conn.port}
+                  </span>
                 </span>
-              </span>
-            </DropdownMenuItem>
+              </DropdownMenuItem>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Edit ${conn.name}`}
+                className="size-7 shrink-0 text-muted-foreground hover:cursor-pointer hover:text-foreground"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onEditConnection(conn);
+                }}
+              >
+                <Pencil className="size-3.5" aria-hidden="true" />
+              </Button>
+            </div>
           ))}
           {connections.length > 0 && <DropdownMenuSeparator />}
           <DropdownMenuItem onClick={onOpenNewConnection}>
@@ -105,12 +130,12 @@ export function TopBar({
           size="sm"
           onClick={onOpenCommandPalette}
           aria-label="Open command palette (Ctrl+K)"
-          className="h-7 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
+          className="h-7 gap-1.5 px-2 text-xs text-muted-foreground hover:cursor-pointer hover:text-foreground"
         >
+          <CircleHelp className="size-3.5" aria-hidden="true" />
           <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
             Ctrl+K
           </kbd>
-           <CircleHelp className="size-3.5" aria-hidden="true" />
         </Button>
 
         {isRunning ? (

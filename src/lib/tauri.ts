@@ -4,6 +4,8 @@ import type {
   ConnectionSummary,
   QueryResult,
   SaveConnectionInput,
+  TestConnectionInput,
+  UpdateConnectionInput,
 } from "@/types/db";
 
 export function normalizeAppError(error: unknown): AppError {
@@ -37,8 +39,18 @@ export async function saveConnection(
   return invoke<string>("save_connection", { input });
 }
 
+export async function updateConnection(
+  input: UpdateConnectionInput
+): Promise<void> {
+  return invoke<void>("update_connection", { input });
+}
+
+export async function deleteConnection(id: string): Promise<void> {
+  return invoke<void>("delete_connection", { id });
+}
+
 export async function testConnection(
-  input: SaveConnectionInput
+  input: TestConnectionInput
 ): Promise<void> {
   return invoke<void>("test_connection", { input });
 }

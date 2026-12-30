@@ -10,6 +10,8 @@ const mockConnect = vi.fn();
 const mockExecuteQuery = vi.fn();
 const mockCancelQuery = vi.fn();
 const mockSaveConnection = vi.fn();
+const mockUpdateConnection = vi.fn();
+const mockDeleteConnection = vi.fn();
 const mockTestConnection = vi.fn();
 
 vi.mock("@/lib/tauri", async (importOriginal) => {
@@ -21,6 +23,8 @@ vi.mock("@/lib/tauri", async (importOriginal) => {
     executeQuery: (...args: unknown[]) => mockExecuteQuery(...args),
     cancelQuery: (...args: unknown[]) => mockCancelQuery(...args),
     saveConnection: (...args: unknown[]) => mockSaveConnection(...args),
+    updateConnection: (...args: unknown[]) => mockUpdateConnection(...args),
+    deleteConnection: (...args: unknown[]) => mockDeleteConnection(...args),
     testConnection: (...args: unknown[]) => mockTestConnection(...args),
   };
 });
@@ -63,6 +67,18 @@ const savedConn = {
   useSsl: false,
 };
 
+async function connectSaved(user: ReturnType<typeof userEvent.setup>) {
+  const trigger = await screen.findByRole("button", {
+    name: /select connection/i,
+  });
+  trigger.focus();
+  await user.keyboard("{Enter}");
+  await user.click(await screen.findByText("Docker MySQL"));
+  await waitFor(() => {
+    expect(screen.getByRole("button", { name: /^run$/i })).toBeEnabled();
+  });
+}
+
 describe("App shortcuts, palette, theme & Esc priority", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -71,18 +87,6 @@ describe("App shortcuts, palette, theme & Esc priority", () => {
     mockListConnections.mockResolvedValue([savedConn]);
     mockConnect.mockResolvedValue(undefined);
   });
-
-  async function connectSaved(user: ReturnType<typeof userEvent.setup>) {
-    const trigger = await screen.findByRole("button", {
-      name: /select connection/i,
-    });
-    trigger.focus();
-    await user.keyboard("{Enter}");
-    await user.click(await screen.findByText("Docker MySQL"));
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /^run$/i })).toBeEnabled();
-    });
-  }
 
   it("cancels a running SELECT SLEEP(30) with Esc and preserves editor SQL", async () => {
     const user = userEvent.setup();
@@ -185,5 +189,52 @@ describe("App shortcuts, palette, theme & Esc priority", () => {
       expect(document.documentElement).toHaveClass("dark");
     });
     expect(window.localStorage.getItem("rsql.theme")).toBe("dark");
+  });
+
+  it("opens Edit connection dialog automatically on MySQL 1045 auth failure and updates password", async () => {
+    const user = userEvent.setup();
+    mockConnect
+      .mockRejectedValueOnce({
+        code: 1045,
+        message: "Access denied for user 'rsql'@'localhost'",
+      })
+      .mockResolvedValueOnce(undefined);
+    mockUpdateConnection.mockResolvedValue(undefined);
+
+    render(<App />);
+
+    const trigger = await screen.findByRole("button", {
+      name: /select connection/i,
+    });
+    trigger.focus();
+    await user.keyboard("{Enter}");
+    await user.click(await screen.findByText("Docker MySQL"));
+
+    expect(
+      await screen.findByRole("heading", { name: /edit connection/i })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Error 1045: Access denied for user 'rsql'@'localhost'"
+    );
+
+    const passwordInput = screen.getByLabelText(/^password$/i);
+    await user.type(passwordInput, "new_rotated_pass");
+    await user.click(screen.getByRole("button", { name: /save & connect/i }));
+
+    await waitFor(() => {
+      expect(mockUpdateConnection).toHaveBeenCalledWith({
+        id: "conn-1",
+        name: "Docker MySQL",
+        host: "localhost",
+        port: 3307,
+        user: "rsql",
+        password: "new_rotated_pass",
+        database: "rsql_test",
+        useSsl: false,
+      });
+    });
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /^run$/i })).toBeEnabled();
+    });
   });
 });

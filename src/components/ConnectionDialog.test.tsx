@@ -4,6 +4,16 @@ import { describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
 import { ConnectionDialog } from "./ConnectionDialog";
 
+const existingConnection = {
+  id: "conn-1",
+  name: "Docker MySQL",
+  host: "localhost",
+  port: 3307,
+  user: "rsql",
+  database: "rsql_test",
+  useSsl: false,
+};
+
 describe("ConnectionDialog", () => {
   it("validates required fields and surfaces inline errors", async () => {
     const user = userEvent.setup();
@@ -12,12 +22,16 @@ describe("ConnectionDialog", () => {
     render(
       <ConnectionDialog
         open={true}
+        editingConnection={null}
         onOpenChange={vi.fn()}
         onTestConnection={vi.fn()}
         onConnect={onConnect}
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
         isTesting={false}
         testSucceeded={false}
         isSubmitting={false}
+        isDeleting={false}
         serverError={null}
       />
     );
@@ -36,12 +50,16 @@ describe("ConnectionDialog", () => {
     const { container } = render(
       <ConnectionDialog
         open={true}
+        editingConnection={null}
         onOpenChange={vi.fn()}
         onTestConnection={vi.fn()}
         onConnect={onConnect}
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
         isTesting={false}
         testSucceeded={false}
         isSubmitting={false}
+        isDeleting={false}
         serverError={null}
       />
     );
@@ -79,12 +97,16 @@ describe("ConnectionDialog", () => {
     const { container } = render(
       <ConnectionDialog
         open={true}
+        editingConnection={null}
         onOpenChange={vi.fn()}
         onTestConnection={onTestConnection}
         onConnect={onConnect}
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
         isTesting={false}
         testSucceeded={true}
         isSubmitting={false}
+        isDeleting={false}
         serverError={null}
       />
     );
@@ -95,12 +117,11 @@ describe("ConnectionDialog", () => {
 
     await user.type(screen.getByLabelText(/^name$/i), "Docker MySQL");
     await user.type(screen.getByLabelText(/^user$/i), "rsql");
-    await user.click(
-      screen.getByRole("button", { name: /test connection/i })
-    );
+    await user.click(screen.getByRole("button", { name: /test connection/i }));
 
     await waitFor(() => {
       expect(onTestConnection).toHaveBeenCalledWith({
+        id: null,
         name: "Docker MySQL",
         host: "localhost",
         port: 3306,
@@ -114,16 +135,77 @@ describe("ConnectionDialog", () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
-  it("disables both actions while connecting and renders server error alert", () => {
-    render(
+  it("pre-fills metadata in edit mode, keeps password blank by default, and sends null password when unchanged", async () => {
+    const user = userEvent.setup();
+    const onUpdate = vi.fn().mockResolvedValue(undefined);
+    const onDelete = vi.fn().mockResolvedValue(undefined);
+
+    const { container } = render(
       <ConnectionDialog
         open={true}
+        editingConnection={existingConnection}
         onOpenChange={vi.fn()}
         onTestConnection={vi.fn()}
         onConnect={vi.fn()}
+        onUpdate={onUpdate}
+        onDelete={onDelete}
+        isTesting={false}
+        testSucceeded={false}
+        isSubmitting={false}
+        isDeleting={false}
+        serverError={null}
+      />
+    );
+
+    expect(screen.getByLabelText(/^name$/i)).toHaveValue("Docker MySQL");
+    expect(screen.getByLabelText(/^password$/i)).toHaveValue("");
+
+    await user.click(screen.getByRole("button", { name: /save & connect/i }));
+
+    await waitFor(() => {
+      expect(onUpdate).toHaveBeenCalledWith({
+        id: "conn-1",
+        name: "Docker MySQL",
+        host: "localhost",
+        port: 3307,
+        user: "rsql",
+        password: null,
+        database: "rsql_test",
+        useSsl: false,
+      });
+    });
+
+    // Trigger Delete confirmation dialog and confirm deletion.
+    await user.click(screen.getByRole("button", { name: /^delete$/i }));
+    const confirmDialog = await screen.findByRole("alertdialog");
+    expect(confirmDialog).toHaveTextContent(/delete connection/i);
+
+    const deleteButtons = screen.getAllByRole("button", { name: /^delete$/i });
+    const confirmButton = deleteButtons[deleteButtons.length - 1];
+    if (confirmButton) {
+      await user.click(confirmButton);
+    }
+
+    await waitFor(() => {
+      expect(onDelete).toHaveBeenCalledWith("conn-1");
+    });
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("disables actions while connecting and renders server error alert", () => {
+    render(
+      <ConnectionDialog
+        open={true}
+        editingConnection={null}
+        onOpenChange={vi.fn()}
+        onTestConnection={vi.fn()}
+        onConnect={vi.fn()}
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
         isTesting={false}
         testSucceeded={false}
         isSubmitting={true}
+        isDeleting={false}
         serverError={{ code: 1045, message: "Access denied for user" }}
       />
     );

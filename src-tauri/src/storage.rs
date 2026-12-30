@@ -565,6 +565,27 @@ mod tests {
     }
 
     #[test]
+    fn persists_and_reloads_mssql_engine() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = TempDir::new()?;
+        let path = dir.path().join("connections.json");
+        let store = ConnectionStore::new(path, Arc::new(InMemorySecretStore::default()));
+
+        let mut summary = sample_summary("mssql-1");
+        summary.engine = db_core::DatabaseEngine::Mssql;
+        summary.port = 1434;
+        store.save(summary, &SecretString::from("Rsql_Pass123!"))?;
+
+        let list = store.load_all()?;
+        assert_eq!(list[0].engine, db_core::DatabaseEngine::Mssql);
+        let Some(cfg) = store.load_config("mssql-1")? else {
+            panic!("expected saved mssql config");
+        };
+        assert_eq!(cfg.engine, db_core::DatabaseEngine::Mssql);
+        assert_eq!(cfg.port, 1434);
+        Ok(())
+    }
+
+    #[test]
     fn windows_credential_manager_roundtrip() -> Result<(), StorageError> {
         let store = KeyringSecretStore::with_service("com.rsql.app.test");
         let test_id = format!("test-{}", Uuid::new_v4());

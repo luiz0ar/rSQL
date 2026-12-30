@@ -1,9 +1,10 @@
 [package]
 name = "rsql"
 version = "0.1.0"
-description = "Lightweight MySQL desktop client"
+description = "Lightweight SQL desktop client"
 edition.workspace = true
 license.workspace = true
+publish = false
 
 [lib]
 name = "rsql_lib"

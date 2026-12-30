@@ -1,9 +1,15 @@
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 
-$cargoBin = Join-Path $env:USERPROFILE '.cargo\bin'
-if ((Test-Path $cargoBin) -and ($env:Path -notlike "*$cargoBin*")) {
-  $env:Path = "$cargoBin;$env:Path"
+$extraPaths = @(
+  (Join-Path $env:USERPROFILE '.cargo\bin'),
+  (Join-Path $env:LOCALAPPDATA 'pnpm\bin'),
+  (Join-Path $env:USERPROFILE '.bun\bin')
+)
+foreach ($p in $extraPaths) {
+  if ((Test-Path $p) -and ($env:Path -notlike "*$p*")) {
+    $env:Path = "$p;$env:Path"
+  }
 }
 
 Write-Host '==> cargo fmt --all --check'
@@ -32,4 +38,14 @@ if (Get-Command cargo-deny -ErrorAction SilentlyContinue) {
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 } else {
   Write-Host '[SKIP] cargo-deny is not installed'
+}
+
+if (Test-Path 'package.json') {
+  Write-Host '==> pnpm test'
+  pnpm test
+  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  Write-Host '==> pnpm build'
+  pnpm build
+  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }

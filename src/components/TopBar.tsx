@@ -1,0 +1,96 @@
+import { ChevronDown, Loader2, Play, Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import type { ConnectionSummary } from "@/types/db";
+
+type TopBarProps = {
+  connections: ConnectionSummary[];
+  activeConnection: ConnectionSummary | null;
+  isRunning: boolean;
+  onSelectConnection: (id: string) => void;
+  onOpenNewConnection: () => void;
+  onRun: () => void;
+};
+
+export function TopBar({
+  connections,
+  activeConnection,
+  isRunning,
+  onSelectConnection,
+  onOpenNewConnection,
+  onRun,
+}: TopBarProps) {
+  return (
+    <header className="flex h-12 shrink-0 items-center justify-between border-b border-border bg-background px-3">
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="sm"
+              className="gap-2 font-normal"
+              aria-label="Select connection"
+            />
+          }
+        >
+          <span
+            aria-hidden="true"
+            className={
+              activeConnection
+                ? "size-2 rounded-full bg-emerald-500"
+                : "size-2 rounded-full bg-muted-foreground/40"
+            }
+          />
+          <span className="max-w-56 truncate text-sm font-medium">
+            {activeConnection ? activeConnection.name : "No connection"}
+          </span>
+          <ChevronDown
+            className="size-3.5 text-muted-foreground"
+            aria-hidden="true"
+          />
+        </DropdownMenuTrigger>
+
+        <DropdownMenuContent align="start" className="w-60">
+          {connections.map((conn) => (
+            <DropdownMenuItem
+              key={conn.id}
+              onClick={() => onSelectConnection(conn.id)}
+            >
+              <span className="flex w-full items-center justify-between gap-2">
+                <span className="truncate font-medium">{conn.name}</span>
+                <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
+                  {conn.host}:{conn.port}
+                </span>
+              </span>
+            </DropdownMenuItem>
+          ))}
+          {connections.length > 0 && <DropdownMenuSeparator />}
+          <DropdownMenuItem onClick={onOpenNewConnection}>
+            <Plus className="mr-2 size-4" aria-hidden="true" />
+            New connection...
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      <Button
+        size="sm"
+        onClick={onRun}
+        disabled={!activeConnection || isRunning}
+        className="gap-1.5 px-4"
+      >
+        {isRunning ? (
+          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+        ) : (
+          <Play className="size-3.5" aria-hidden="true" />
+        )}
+        {isRunning ? "Running..." : "Run"}
+      </Button>
+    </header>
+  );
+}

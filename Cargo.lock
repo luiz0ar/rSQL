@@ -550,15 +550,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "chrono"
-version = "0.4.46"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5431821880927e54cba8ee9780c01a498b96e7ae3e8fc9916bdd85c073c1e8cb"
-dependencies = [
- "num-traits",
-]
-
-[[package]]
 name = "cipher"
 version = "0.4.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -796,7 +787,6 @@ dependencies = [
 name = "db-core"
 version = "0.1.0"
 dependencies = [
- "chrono",
  "futures-util",
  "mysql_async",
  "native-tls",
@@ -806,6 +796,7 @@ dependencies = [
  "serde",
  "thiserror 2.0.27",
  "tiberius-ng",
+ "time",
  "tokio",
  "tokio-postgres",
  "tokio-util",
@@ -3259,7 +3250,7 @@ checksum = "6c20b6793b5c2fa6553b250154b78d6d0db37e72700ae35fad9387a46f487c97"
 
 [[package]]
 name = "rsql"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "db-core",
  "keyring",
@@ -4249,7 +4240,6 @@ dependencies = [
  "asynchronous-codec",
  "byteorder",
  "bytes",
- "chrono",
  "connection-string",
  "encoding_rs",
  "enumflags2",
@@ -4265,6 +4255,7 @@ dependencies = [
  "secrecy",
  "thiserror 2.0.27",
  "tiberius-ng-macros",
+ "time",
  "tracing",
  "uuid",
  "zeroize",

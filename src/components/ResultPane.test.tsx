@@ -5,7 +5,7 @@ import { axe } from "vitest-axe";
 import { ResultPane } from "./ResultPane";
 
 describe("ResultPane", () => {
-  it("shows disconnected empty state with Ctrl+N hint and action", async () => {
+  it("shows disconnected empty state with new connection action", async () => {
     const user = userEvent.setup();
     const onNew = vi.fn();
 
@@ -18,7 +18,9 @@ describe("ResultPane", () => {
     );
 
     expect(screen.getByText(/no active connection/i)).toBeInTheDocument();
-    expect(screen.getByText("Ctrl+N")).toBeInTheDocument();
+    expect(
+      screen.getByText(/connect to a database to get started/i)
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /new connection/i }));
     expect(onNew).toHaveBeenCalledTimes(1);

@@ -114,7 +114,7 @@ jobs:
         run: cargo test --workspace --lib --locked
 
   backend-test-integration:
-    name: Backend · MySQL & PostgreSQL Integration Tests (db-core)
+    name: Backend · MySQL, PostgreSQL & SQL Server Integration Tests (db-core)
     needs: [backend-lint]
     runs-on: ubuntu-latest
     steps:
@@ -131,8 +131,8 @@ jobs:
           printf "subjectAltName=DNS:localhost,IP:127.0.0.1" > docker/mysql/certs/ext.cnf
           openssl x509 -req -in docker/mysql/certs/server-req.pem -days 1 -CA docker/mysql/certs/ca.pem -CAkey docker/mysql/certs/ca-key.pem -CAcreateserial -out docker/mysql/certs/server-cert.pem -extfile docker/mysql/certs/ext.cnf
           chmod 644 docker/mysql/certs/*.pem
-      - name: Start MySQL 8.4 and PostgreSQL 17 containers
-        run: docker compose up -d --wait mysql postgres
+      - name: Start MySQL 8.4, PostgreSQL 17 and SQL Server 2022 containers
+        run: docker compose up -d --wait mysql postgres mssql
       - name: Run db-core integration tests
         run: cargo test -p db-core --tests --locked
       - name: Tear down database containers

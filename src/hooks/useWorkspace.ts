@@ -30,6 +30,7 @@ import type {
 } from "@/types/db";
 
 const MYSQL_ACCESS_DENIED_CODE = 1045;
+const MSSQL_LOGIN_FAILED_CODE = 18456;
 const SYSTEM_SCHEMAS = new Set([
   "information_schema",
   "mysql",
@@ -37,10 +38,23 @@ const SYSTEM_SCHEMAS = new Set([
   "sys",
   "pg_catalog",
   "pg_toast",
+  "guest",
+  "db_owner",
+  "db_accessadmin",
+  "db_securityadmin",
+  "db_ddladmin",
+  "db_backupoperator",
+  "db_datareader",
+  "db_datawriter",
+  "db_denydatareader",
+  "db_denydatawriter",
 ]);
 
 function isAuthOrCredentialError(error: AppError): boolean {
-  if (error.code === MYSQL_ACCESS_DENIED_CODE) {
+  if (
+    error.code === MYSQL_ACCESS_DENIED_CODE ||
+    error.code === MSSQL_LOGIN_FAILED_CODE
+  ) {
     return true;
   }
   const msg = error.message.toLowerCase();
@@ -49,7 +63,8 @@ function isAuthOrCredentialError(error: AppError): boolean {
     msg.includes("saved password was not found") ||
     msg.includes("access denied") ||
     msg.includes("28p01") ||
-    msg.includes("password authentication failed")
+    msg.includes("password authentication failed") ||
+    msg.includes("login failed for user")
   );
 }
 
@@ -146,7 +161,15 @@ export function useWorkspace() {
         setDatabases(dbs);
         const userDbs = dbs.filter((db) => !isSystemSchema(db));
         const preferred =
-          engine === "postgres" ? (dbs.includes("public") ? "public" : preferredDb) : preferredDb;
+          engine === "postgres"
+            ? dbs.includes("public")
+              ? "public"
+              : preferredDb
+            : engine === "mssql"
+              ? dbs.includes("dbo")
+                ? "dbo"
+                : preferredDb
+              : preferredDb;
         const targetDb =
           (preferred && dbs.includes(preferred) ? preferred : null) ??
           userDbs[0] ??

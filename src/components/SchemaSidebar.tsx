@@ -86,7 +86,6 @@ export function SchemaSidebar({
         aria-label="Database explorer"
         className="flex h-full flex-col items-center justify-center border-r border-border bg-muted/20 p-4 text-center text-xs text-muted-foreground"
       >
-        <Database className="mb-2 size-6 opacity-50" aria-hidden="true" />
         <p>Connect to a server to browse tables.</p>
       </aside>
     );

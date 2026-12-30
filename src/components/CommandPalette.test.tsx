@@ -25,6 +25,16 @@ const savedConnections = [
     database: "rsql_test",
     useSsl: false,
   },
+  {
+    id: "conn-3",
+    engine: "mssql" as const,
+    name: "Docker MSSQL",
+    host: "localhost",
+    port: 1434,
+    user: "sa",
+    database: "rsql_test",
+    useSsl: false,
+  },
 ];
 
 describe("CommandPalette", () => {

@@ -20,6 +20,9 @@ function quoteIdentifier(identifier: string, engine: DatabaseEngine): string {
   if (engine === "postgres") {
     return `"${identifier.replaceAll('"', '""')}"`;
   }
+  if (engine === "mssql") {
+    return `[${identifier.replaceAll("]", "]]")}]`;
+  }
   return `\`${identifier.replaceAll("`", "``")}\``;
 }
 

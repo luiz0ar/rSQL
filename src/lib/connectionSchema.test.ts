@@ -45,6 +45,22 @@ describe("connectionFormSchema", () => {
     expect(toSaveConnectionInput(parsed).useSsl).toBe(true);
   });
 
+  it("supports mssql engine", () => {
+    const parsed = connectionFormSchema.parse({
+      engine: "mssql",
+      name: "Local SQL Server",
+      host: "localhost",
+      port: 1434,
+      user: "sa",
+      password: "secret",
+      database: "rsql_test",
+      useSsl: false,
+    });
+
+    expect(toSaveConnectionInput(parsed).engine).toBe("mssql");
+    expect(toSaveConnectionInput(parsed).port).toBe(1434);
+  });
+
   it("rejects out-of-range ports and empty required fields", () => {
     const invalid = connectionFormSchema.safeParse({
       name: "",

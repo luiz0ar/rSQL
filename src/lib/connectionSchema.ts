@@ -8,13 +8,21 @@ import type {
 
 export const DEFAULT_MYSQL_PORT = 3306;
 export const DEFAULT_POSTGRES_PORT = 5432;
+export const DEFAULT_MSSQL_PORT = 1433;
 
 export function defaultPortForEngine(engine: DatabaseEngine): number {
-  return engine === "postgres" ? DEFAULT_POSTGRES_PORT : DEFAULT_MYSQL_PORT;
+  switch (engine) {
+    case "postgres":
+      return DEFAULT_POSTGRES_PORT;
+    case "mssql":
+      return DEFAULT_MSSQL_PORT;
+    case "mysql":
+      return DEFAULT_MYSQL_PORT;
+  }
 }
 
 export const connectionFormSchema = z.object({
-  engine: z.enum(["mysql", "postgres"]).default("mysql"),
+  engine: z.enum(["mysql", "postgres", "mssql"]).default("mysql"),
   name: z.string().trim().min(1, "Name is required"),
   host: z.string().trim().min(1, "Host is required"),
   port: z.coerce

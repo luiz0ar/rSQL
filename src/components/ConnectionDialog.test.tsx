@@ -147,6 +147,56 @@ describe("ConnectionDialog", () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
+  it("allows selecting SQL Server engine and auto-updates default port to 1433", async () => {
+    const user = userEvent.setup();
+    const onConnect = vi.fn().mockResolvedValue(undefined);
+
+    const { container } = render(
+      <ConnectionDialog
+        open={true}
+        editingConnection={null}
+        onOpenChange={vi.fn()}
+        onTestConnection={vi.fn()}
+        onConnect={onConnect}
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
+        isTesting={false}
+        testSucceeded={false}
+        isSubmitting={false}
+        isDeleting={false}
+        serverError={null}
+      />
+    );
+
+    const engineTrigger = screen.getByRole("combobox", {
+      name: /database type/i,
+    });
+    await user.click(engineTrigger);
+    await user.click(await screen.findByRole("option", { name: "SQL Server" }));
+
+    expect(engineTrigger).toHaveTextContent("SQL Server");
+    expect(screen.getByLabelText(/^port$/i)).toHaveValue(1433);
+
+    await user.type(screen.getByLabelText(/^name$/i), "Docker MSSQL");
+    await user.type(screen.getByLabelText(/^user$/i), "sa");
+    await user.type(screen.getByLabelText(/^password$/i), "Rsql_Pass123!");
+    await user.click(screen.getByRole("button", { name: /^connect$/i }));
+
+    await waitFor(() => {
+      expect(onConnect).toHaveBeenCalledWith({
+        engine: "mssql",
+        name: "Docker MSSQL",
+        host: "localhost",
+        port: 1433,
+        user: "sa",
+        password: "Rsql_Pass123!",
+        database: null,
+        useSsl: false,
+      });
+    });
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
   it("tests connection without saving and displays success notice", async () => {
     const user = userEvent.setup();
     const onTestConnection = vi.fn().mockResolvedValue(undefined);

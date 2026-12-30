@@ -272,11 +272,7 @@ export function ResultPane({
             No active connection
           </p>
           <p className="text-xs text-muted-foreground">
-            Connect to a MySQL server or press{" "}
-            <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[11px]">
-              Ctrl+N
-            </kbd>{" "}
-            to get started.
+            Connect to a database to get started.
           </p>
         </div>
         <Button size="sm" variant="outline" onClick={onOpenNewConnection}>

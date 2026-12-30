@@ -1,4 +1,4 @@
-export type DatabaseEngine = "mysql" | "postgres";
+export type DatabaseEngine = "mysql" | "postgres" | "mssql";
 
 export type QueryResult = {
   columns: string[];

@@ -113,7 +113,9 @@ export function ConnectionDialog({
 
   const watchedEngine = useWatch({ control, name: "engine" });
   const selectedEngine: DatabaseEngine =
-    watchedEngine === "postgres" ? "postgres" : "mysql";
+    watchedEngine === "postgres" || watchedEngine === "mssql"
+      ? watchedEngine
+      : "mysql";
 
   useEffect(() => {
     if (!open) {
@@ -175,7 +177,7 @@ export function ConnectionDialog({
             <DialogDescription>
               {isEditMode
                 ? "Update connection settings. Leave Password blank to keep the saved password in Windows Credential Manager."
-                : "Connect to a MySQL or PostgreSQL server. Passwords are stored only in the Windows Credential Manager and never returned to the UI."}
+                : "Connect to a MySQL, PostgreSQL, or SQL Server instance. Passwords are stored only in the Windows Credential Manager and never returned to the UI."}
             </DialogDescription>
           </DialogHeader>
 
@@ -210,7 +212,11 @@ export function ConnectionDialog({
                       value={currentEngine}
                       disabled={isEditMode || isBusy}
                       onValueChange={(nextValue) => {
-                        if (nextValue !== "mysql" && nextValue !== "postgres") {
+                        if (
+                          nextValue !== "mysql" &&
+                          nextValue !== "postgres" &&
+                          nextValue !== "mssql"
+                        ) {
                           return;
                         }
                         const prevDefault = defaultPortForEngine(currentEngine);
@@ -258,7 +264,9 @@ export function ConnectionDialog({
                 placeholder={
                   selectedEngine === "postgres"
                     ? "Local PostgreSQL"
-                    : "Local MySQL"
+                    : selectedEngine === "mssql"
+                      ? "Local SQL Server"
+                      : "Local MySQL"
                 }
                 autoComplete="off"
                 aria-invalid={Boolean(errors.name)}
@@ -328,7 +336,11 @@ export function ConnectionDialog({
                 <Input
                   id="conn-user"
                   placeholder={
-                    selectedEngine === "postgres" ? "postgres" : "root"
+                    selectedEngine === "postgres"
+                      ? "postgres"
+                      : selectedEngine === "mssql"
+                        ? "sa"
+                        : "root"
                   }
                   autoComplete="username"
                   aria-invalid={Boolean(errors.user)}

@@ -1,7 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
-import { MySQL, PostgreSQL, sql } from "@codemirror/lang-sql";
+import { MSSQL, MySQL, PostgreSQL, sql } from "@codemirror/lang-sql";
 import { Compartment, EditorState, Prec } from "@codemirror/state";
 import {
   EditorView,
@@ -85,6 +85,17 @@ const darkHighlight = syntaxHighlighting(
   ])
 );
 
+function dialectForEngine(engine: DatabaseEngine) {
+  switch (engine) {
+    case "postgres":
+      return PostgreSQL;
+    case "mssql":
+      return MSSQL;
+    case "mysql":
+      return MySQL;
+  }
+}
+
 function getStatementToRun(view: EditorView): string {
   const { from, to, head } = view.state.selection.main;
   if (from !== to) {
@@ -146,7 +157,7 @@ export function SqlEditor({
         history(),
         dialectCompartmentRef.current.of(
           sql({
-            dialect: initialEngineRef.current === "postgres" ? PostgreSQL : MySQL,
+            dialect: dialectForEngine(initialEngineRef.current),
           })
         ),
         runKeymap,
@@ -187,7 +198,7 @@ export function SqlEditor({
     if (!view) return;
     view.dispatch({
       effects: dialectCompartmentRef.current.reconfigure(
-        sql({ dialect: engine === "postgres" ? PostgreSQL : MySQL })
+        sql({ dialect: dialectForEngine(engine) })
       ),
     });
   }, [engine]);

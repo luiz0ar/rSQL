@@ -11,7 +11,7 @@ rSQL: a lightweight desktop client (Windows) to connect to a MySQL server, write
 - JS/TS: **pnpm** (`12.31.0`, package manager) and **bun** (`1.5.0`, runtime; no `node` on PATH).
 
 ## Current state
-Deliveries 1 (`db-core`), 2 (Tauri 2 window + editor + virtualized grid), 3 (saved connections JSON + Windows Credential Manager + Test connection), and 4 (cancellation UX via Cancel button & `Esc` with dialog priority) are implemented and verified. Next: Delivery 5 (shortcuts, command palette & theme). Delivery order: SPEC §9.
+All 5 MVP deliveries (SPEC §9) are implemented and verified: `db-core` (1), Tauri 2 window + editor + virtualized grid (2), saved connections JSON + Windows Credential Manager + Test connection (3), cancellation UX via Cancel button & `Esc` with dialog priority (4), and full shortcuts, Command Palette (`Ctrl+K`), shortcut help (`F1`), statement-under-cursor extraction, and Windows-aware light/dark theme (5).
 
 ## Structure
 ```
@@ -60,7 +60,7 @@ cargo run -p db-core --example run_sql -- "SELECT * FROM users"
 
 ## Tests
 - Rust: 21 `db-core` unit + 17 `db-core` integration (Docker MySQL 3307, fail loudly if down) + 9 `src-tauri` unit/storage tests (including real Windows Credential Manager round-trip).
-- Frontend: 19 Vitest tests (schema, `TopBar`, `ResultPane` states + `vitest-axe`, `ConnectionDialog` + Test connection + `vitest-axe`, `App` `Esc` cancellation & dialog priority).
+- Frontend: 30 Vitest tests across 8 suites (`connectionSchema`, `sqlStatement`, `useTheme`, `TopBar`, `ResultPane` + `vitest-axe`, `CommandPalette` + `vitest-axe`, `ConnectionDialog` + Test connection + `vitest-axe`, `App` shortcuts, palette, theme & `Esc` dialog priority).
 - TDD flow: failing test first, then the smallest change that passes.
 
 ## Security

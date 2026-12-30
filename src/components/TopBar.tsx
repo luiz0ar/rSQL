@@ -1,4 +1,4 @@
-import { ChevronDown, Loader2, Play, Plus, Square } from "lucide-react";
+import { ChevronDown, CircleHelp, Loader2, Play, Plus, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -17,6 +17,7 @@ type TopBarProps = {
   isCancelling: boolean;
   onSelectConnection: (id: string) => void;
   onOpenNewConnection: () => void;
+  onOpenCommandPalette: () => void;
   onRun: () => void;
   onCancel: () => void;
 };
@@ -29,6 +30,7 @@ export function TopBar({
   isCancelling,
   onSelectConnection,
   onOpenNewConnection,
+  onOpenCommandPalette,
   onRun,
   onCancel,
 }: TopBarProps) {
@@ -96,32 +98,48 @@ export function TopBar({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {isRunning ? (
+      <div className="flex items-center gap-2">
         <Button
+          type="button"
+          variant="ghost"
           size="sm"
-          variant="destructive"
-          onClick={onCancel}
-          disabled={isCancelling}
-          className="gap-1.5 px-4"
+          onClick={onOpenCommandPalette}
+          aria-label="Open command palette (Ctrl+K)"
+          className="h-7 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
         >
-          {isCancelling ? (
-            <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-          ) : (
-            <Square className="size-3 fill-current" aria-hidden="true" />
-          )}
-          {isCancelling ? "Cancelling..." : "Cancel"}
+          <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
+            Ctrl+K
+          </kbd>
+           <CircleHelp className="size-3.5" aria-hidden="true" />
         </Button>
-      ) : (
-        <Button
-          size="sm"
-          onClick={onRun}
-          disabled={!activeConnection || isSwitchingConnection}
-          className="gap-1.5 px-4"
-        >
-          <Play className="size-3.5" aria-hidden="true" />
-          Run
-        </Button>
-      )}
+
+        {isRunning ? (
+          <Button
+            size="sm"
+            variant="destructive"
+            onClick={onCancel}
+            disabled={isCancelling}
+            className="gap-1.5 px-4"
+          >
+            {isCancelling ? (
+              <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <Square className="size-3 fill-current" aria-hidden="true" />
+            )}
+            {isCancelling ? "Cancelling..." : "Cancel"}
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            onClick={onRun}
+            disabled={!activeConnection || isSwitchingConnection}
+            className="gap-1.5 px-4"
+          >
+            <Play className="size-3.5" aria-hidden="true" />
+            Run
+          </Button>
+        )}
+      </div>
     </header>
   );
 }

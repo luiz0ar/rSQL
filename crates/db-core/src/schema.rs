@@ -72,6 +72,7 @@ impl Session {
                 Ok(databases)
             }
             SessionInner::Postgres(pg) => pg.list_databases().await,
+            SessionInner::Mssql(mssql) => mssql.list_databases().await,
         }
     }
 
@@ -107,6 +108,7 @@ impl Session {
                 Ok(tables)
             }
             SessionInner::Postgres(pg) => pg.list_tables(database).await,
+            SessionInner::Mssql(mssql) => mssql.list_tables(database).await,
         }
     }
 
@@ -194,6 +196,7 @@ impl Session {
                 })
             }
             SessionInner::Postgres(pg) => pg.describe_table(database, table).await,
+            SessionInner::Mssql(mssql) => mssql.describe_table(database, table).await,
         }
     }
 
@@ -239,6 +242,7 @@ impl Session {
                 self.execute(&sql).await
             }
             SessionInner::Postgres(pg) => pg.preview_table(database, table).await,
+            SessionInner::Mssql(mssql) => mssql.preview_table(database, table).await,
         }
     }
 }

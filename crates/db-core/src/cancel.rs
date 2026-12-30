@@ -7,6 +7,7 @@ use tracing::{debug, info};
 
 use crate::config::ConnectionConfig;
 use crate::error::DbError;
+use crate::mssql::MssqlCancel;
 use crate::postgres::PostgresCancel;
 use crate::session::build_opts;
 
@@ -27,6 +28,7 @@ enum CancelInner {
         cancel_requested: Arc<AtomicBool>,
     },
     Postgres(PostgresCancel),
+    Mssql(MssqlCancel),
 }
 
 impl CancelHandle {
@@ -50,12 +52,18 @@ impl CancelHandle {
         }
     }
 
-    /// Returns the MySQL connection ID targeted by this handle, or `0` for PostgreSQL.
+    pub(crate) const fn new_mssql(payload: MssqlCancel) -> Self {
+        Self {
+            inner: CancelInner::Mssql(payload),
+        }
+    }
+
+    /// Returns the MySQL connection ID targeted by this handle, or `0` for other engines.
     #[must_use]
     pub const fn connection_id(&self) -> u32 {
         match &self.inner {
             CancelInner::MySql { connection_id, .. } => *connection_id,
-            CancelInner::Postgres(_) => 0,
+            CancelInner::Postgres(_) | CancelInner::Mssql(_) => 0,
         }
     }
 
@@ -78,6 +86,10 @@ impl CancelHandle {
                 self.send_kill_query().await
             }
             CancelInner::Postgres(pg) => pg.cancel().await,
+            CancelInner::Mssql(mssql) => {
+                mssql.cancel();
+                Ok(())
+            }
         }
     }
 

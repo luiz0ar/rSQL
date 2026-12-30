@@ -5,7 +5,7 @@ Set-Location (Join-Path $PSScriptRoot '..')
 switch ($Cmd) {
   'up' {
     if (-not (Test-Path docker/mysql/certs/ca.pem)) { & "$PSScriptRoot/gen-certs.ps1" }
-    docker compose up -d --wait mysql postgres
+    docker compose up -d --wait mysql postgres mssql
   }
   'down'  { docker compose down }
   'reset' { docker compose down -v }

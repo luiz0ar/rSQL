@@ -24,6 +24,9 @@ pub enum DbError {
     #[error("PostgreSQL error {sqlstate}: {message}")]
     PostgresServer { sqlstate: String, message: String },
 
+    #[error("SQL Server error {number}: {message}")]
+    MssqlServer { number: u32, message: String },
+
     #[error("query cancelled")]
     Cancelled,
 }
@@ -45,6 +48,10 @@ impl From<&DbError> for AppError {
             DbError::PostgresServer { sqlstate, message } => Self {
                 code: None,
                 message: format!("[{sqlstate}] {message}"),
+            },
+            DbError::MssqlServer { number, message } => Self {
+                code: u16::try_from(*number).ok(),
+                message: message.clone(),
             },
             DbError::Connection(message) => Self {
                 code: None,
@@ -118,6 +125,22 @@ impl From<tokio_postgres::Error> for DbError {
             };
         }
         Self::Connection(err.to_string())
+    }
+}
+
+impl From<tiberius::error::Error> for DbError {
+    fn from(err: tiberius::error::Error) -> Self {
+        match err {
+            tiberius::error::Error::Server(token_err) => Self::MssqlServer {
+                number: token_err.code(),
+                message: token_err.message().to_owned(),
+            },
+            tiberius::error::Error::Io { message, .. } => Self::Connection(message),
+            tiberius::error::Error::Tls(message) => {
+                Self::Connection(format!("TLS error: {message}"))
+            }
+            other => Self::Connection(other.to_string()),
+        }
     }
 }
 

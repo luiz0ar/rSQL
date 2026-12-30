@@ -12,6 +12,9 @@ pub const DEFAULT_PORT: u16 = 3306;
 /// Default PostgreSQL server port.
 pub const DEFAULT_POSTGRES_PORT: u16 = 5432;
 
+/// Default Microsoft SQL Server port.
+pub const DEFAULT_MSSQL_PORT: u16 = 1433;
+
 /// Supported database engines.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -19,6 +22,7 @@ pub enum DatabaseEngine {
     #[default]
     MySql,
     Postgres,
+    Mssql,
 }
 
 impl DatabaseEngine {
@@ -28,6 +32,7 @@ impl DatabaseEngine {
         match self {
             Self::MySql => DEFAULT_PORT,
             Self::Postgres => DEFAULT_POSTGRES_PORT,
+            Self::Mssql => DEFAULT_MSSQL_PORT,
         }
     }
 }

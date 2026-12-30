@@ -10,6 +10,7 @@ use tracing::{debug, info, warn};
 use crate::cancel::CancelHandle;
 use crate::config::{ConnectionConfig, DatabaseEngine, SslMode};
 use crate::error::{DbError, MYSQL_ERR_QUERY_INTERRUPTED};
+use crate::mssql::MssqlSession;
 use crate::postgres::PostgresSession;
 use crate::result::{MAX_ROWS, QueryResult};
 use crate::sql::validate_single_statement;
@@ -27,6 +28,7 @@ pub(crate) enum SessionInner {
         cancel_requested: Arc<AtomicBool>,
     },
     Postgres(Box<PostgresSession>),
+    Mssql(Box<MssqlSession>),
 }
 
 impl Session {
@@ -43,6 +45,12 @@ impl Session {
                 let pg = PostgresSession::connect(&config).await?;
                 Ok(Self {
                     inner: SessionInner::Postgres(Box::new(pg)),
+                })
+            }
+            DatabaseEngine::Mssql => {
+                let mssql = MssqlSession::connect(&config).await?;
+                Ok(Self {
+                    inner: SessionInner::Mssql(Box::new(mssql)),
                 })
             }
         }
@@ -86,6 +94,7 @@ impl Session {
                 CancelHandle::new_mysql(Arc::clone(config), conn.id(), Arc::clone(cancel_requested))
             }
             SessionInner::Postgres(pg) => CancelHandle::new_postgres(pg.cancel_payload()),
+            SessionInner::Mssql(mssql) => CancelHandle::new_mssql(mssql.cancel_payload()),
         }
     }
 
@@ -104,6 +113,7 @@ impl Session {
                 cancel_requested,
             } => execute_mysql(conn, config, cancel_requested, sql).await,
             SessionInner::Postgres(pg) => pg.execute(sql).await,
+            SessionInner::Mssql(mssql) => mssql.execute(sql).await,
         }
     }
 }

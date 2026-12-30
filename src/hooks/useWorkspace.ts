@@ -150,15 +150,14 @@ export function useWorkspace() {
 
   const activeTab = tabs.find((t) => t.id === activeTabId) ?? tabs[0] ?? null;
 
-  const isRunning = tabs.some((t) =>
-    t.kind === "query"
-      ? t.queryState.status === "running"
-      : t.dataState.status === "running"
+  const isRunning = tabs.some(
+    (t) => t.kind === "query" && t.queryState.status === "running"
   );
-  const isCancelling = tabs.some((t) =>
-    t.kind === "query"
-      ? t.queryState.status === "running" && t.queryState.cancelling
-      : t.dataState.status === "running" && t.dataState.cancelling
+  const isCancelling = tabs.some(
+    (t) =>
+      t.kind === "query" &&
+      t.queryState.status === "running" &&
+      t.queryState.cancelling
   );
 
   useEffect(() => {
@@ -209,7 +208,6 @@ export function useWorkspace() {
   );
 
   const selectDatabase = useCallback(async (database: string) => {
-    if (isRunningRef.current) return;
     setSelectedDatabase(database);
     setIsLoadingSchema(true);
     setSchemaError(null);
@@ -224,7 +222,7 @@ export function useWorkspace() {
   }, []);
 
   const refreshSchema = useCallback(async () => {
-    if (!activeConnectionId || isRunningRef.current) return;
+    if (!activeConnectionId) return;
     await loadSchemaForConnection(
       selectedDatabase,
       activeConnection?.engine ?? "mysql"
@@ -480,10 +478,7 @@ export function useWorkspace() {
 
   const loadTableTab = useCallback(
     async (id: string, database: string, table: string) => {
-      if (isRunningRef.current) return;
       const startedAt = Date.now();
-      isRunningRef.current = true;
-      cancelRequestedRef.current = false;
 
       updateTab(id, (tab) =>
         tab.kind === "table"
@@ -531,9 +526,6 @@ export function useWorkspace() {
             ? { ...tab, detailsState: { status: "error", error: appErr } }
             : tab
         );
-      } finally {
-        isRunningRef.current = false;
-        cancelRequestedRef.current = false;
       }
     },
     [updateTab]

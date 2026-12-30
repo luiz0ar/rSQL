@@ -264,7 +264,7 @@ export function App() {
             tab={activeTab}
             engine={activeConnection?.engine ?? "mysql"}
             isConnected={Boolean(activeConnection)}
-            isBusy={isRunning}
+            isBusy={activeTab.dataState.status === "running"}
             onChangeView={(view) => setTableTabView(activeTab.id, view)}
             onRefresh={() => refreshTableTab(activeTab.id)}
             onOpenInQuery={(selectSql) => handleOpenQueryTab(selectSql)}
@@ -351,7 +351,7 @@ export function App() {
             <ResizablePanel defaultSize="22%" minSize="14%" maxSize="45%">
               <SchemaSidebar
                 isConnected={Boolean(activeConnection)}
-                isBusy={isRunning}
+                isBusy={isSwitchingConnection}
                 databases={databases}
                 selectedDatabase={selectedDatabase}
                 tables={tables}

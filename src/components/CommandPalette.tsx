@@ -125,10 +125,7 @@ export function CommandPalette({
               <CommandShortcut>Ctrl+B</CommandShortcut>
             </CommandItem>
             {activeConnectionId && (
-              <CommandItem
-                disabled={isRunning}
-                onSelect={() => runAndClose(onRefreshSchema)}
-              >
+              <CommandItem onSelect={() => runAndClose(onRefreshSchema)}>
                 <RefreshCw className="size-4" aria-hidden="true" />
                 <span>Refresh schema</span>
               </CommandItem>

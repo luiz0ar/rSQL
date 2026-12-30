@@ -209,13 +209,21 @@ impl ValidatedConnection {
 
 /// Shared Tauri application state.
 ///
-/// `active_cancel` is guarded by its own mutex so `cancel()` can run concurrently
-/// while `execute()` holds `active_session`.
+/// - `active_session` is exclusively dedicated to user SQL execution (preserving
+///   current database, open transactions, session variables, and temp tables) and
+///   is never reconnected silently on failure.
+/// - `metadata_session` is a separate session dedicated to schema introspection
+///   (`list_databases`, `list_tables`, `describe_table`, `preview_table`) so
+///   browsing never blocks behind or interferes with user queries/transactions.
+/// - `active_cancel` is guarded by its own mutex so `cancel()` runs concurrently
+///   while `execute()` holds `active_session`.
 pub struct AppState {
     pub store: ConnectionStore,
-    pub pending_session: Mutex<Option<(String, Session)>>,
+    pub pending_session: Mutex<Option<(String, ConnectionConfig, Session)>>,
     pub active_connection_id: Mutex<Option<String>>,
+    pub active_config: Mutex<Option<ConnectionConfig>>,
     pub active_session: Mutex<Option<Session>>,
+    pub metadata_session: Mutex<Option<Session>>,
     pub active_cancel: Mutex<Option<CancelHandle>>,
 }
 
@@ -226,7 +234,9 @@ impl AppState {
             store,
             pending_session: Mutex::new(None),
             active_connection_id: Mutex::new(None),
+            active_config: Mutex::new(None),
             active_session: Mutex::new(None),
+            metadata_session: Mutex::new(None),
             active_cancel: Mutex::new(None),
         }
     }

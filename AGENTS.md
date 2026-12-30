@@ -79,7 +79,7 @@ cargo run -p db-core --example run_sql -- "SELECT * FROM users"
 
 ## Decisions (ADR)
 - Cargo workspace with `crates/*` and `src-tauri` next to the frontend at the root (standard Tauri layout).
-- Single writer: `Session` takes `&mut self`; `AppState` guards `active_cancel` with a separate mutex so `cancel` never blocks behind `execute`.
+- Single writer & dual-session isolation: `Session` takes `&mut self`; `AppState` separates `active_session` (user SQL queries, transactions, temp tables — never silently reconnected), `metadata_session` (stateless schema/table browsing & previews — never blocks or interferes with user queries), and `active_cancel` (concurrent query cancellation).
 - Cancellation flag: `CancelHandle` sets a shared `AtomicBool` before `KILL QUERY` so `SELECT SLEEP(30)` still returns `DbError::Cancelled`.
 - Truncation drain (spike resolved): `SET SESSION sql_select_limit = 1001` on connect + concurrent `KILL QUERY` + `drop_result()` fallback reduced 2.25M-row truncation from 11.3 s to 23 ms.
 - Persistence boundary: `ConnectionStore` lives in `src-tauri/src/storage.rs` (atomic temp+rename JSON write + `SecretStore` trait with rollback on failed JSON write); `save_connection` and `update_connection` verify live MySQL connectivity before persisting and hand the live session to `connect(id)`. Blank password in edit mode reuses the Windows Credential Manager secret without exposing it to the UI. `test_connection` verifies without saving; `delete_connection` removes both JSON metadata and Credential Manager secret.

@@ -64,7 +64,8 @@ pub async fn save_connection(
     let validated =
         ValidatedConnection::try_from_input(input).map_err(|err| AppError::from(&err))?;
 
-    let session = Session::connect(validated.to_config())
+    let config = validated.to_config();
+    let session = Session::connect(config.clone())
         .await
         .map_err(|err| AppError::from(&err))?;
 
@@ -74,7 +75,7 @@ pub async fn save_connection(
         .save(validated.summary, &validated.password)
         .map_err(|err| AppError::from(&err))?;
 
-    *state.pending_session.lock().await = Some((id.clone(), session));
+    *state.pending_session.lock().await = Some((id.clone(), config, session));
     info!(connection_id = %id, "verified and saved connection");
     Ok(id)
 }
@@ -108,7 +109,8 @@ pub async fn update_connection(
     )
     .map_err(|err| AppError::from(&err))?;
 
-    let session = Session::connect(validated.to_config())
+    let config = validated.to_config();
+    let session = Session::connect(config.clone())
         .await
         .map_err(|err| AppError::from(&err))?;
 
@@ -117,7 +119,7 @@ pub async fn update_connection(
         .update(validated.summary, new_password.as_ref())
         .map_err(|err| AppError::from(&err))?;
 
-    *state.pending_session.lock().await = Some((input.id.clone(), session));
+    *state.pending_session.lock().await = Some((input.id.clone(), config, session));
     info!(connection_id = %input.id, "verified and updated connection");
     Ok(())
 }
@@ -135,12 +137,14 @@ pub async fn delete_connection(id: String, state: State<'_, AppState>) -> Result
     let mut active_id = state.active_connection_id.lock().await;
     if active_id.as_deref() == Some(id.as_str()) {
         *active_id = None;
+        *state.active_config.lock().await = None;
         *state.active_cancel.lock().await = None;
         *state.active_session.lock().await = None;
+        *state.metadata_session.lock().await = None;
     }
 
     let mut pending = state.pending_session.lock().await;
-    if pending.as_ref().is_some_and(|(pid, _)| pid == &id) {
+    if pending.as_ref().is_some_and(|(pid, _, _)| pid == &id) {
         *pending = None;
     }
 
@@ -158,8 +162,10 @@ pub async fn clear_all_data(state: State<'_, AppState>) -> Result<(), AppError> 
         .map_err(|err| AppError::from(&err))?;
 
     *state.active_connection_id.lock().await = None;
+    *state.active_config.lock().await = None;
     *state.active_cancel.lock().await = None;
     *state.active_session.lock().await = None;
+    *state.metadata_session.lock().await = None;
     *state.pending_session.lock().await = None;
 
     info!("cleared all local connection metadata, credentials, and active sessions");
@@ -173,15 +179,15 @@ pub async fn connect(id: String, state: State<'_, AppState>) -> Result<(), AppEr
         let mut guard = state.pending_session.lock().await;
         if guard
             .as_ref()
-            .is_some_and(|(pending_id, _)| *pending_id == id)
+            .is_some_and(|(pending_id, _, _)| *pending_id == id)
         {
-            guard.take().map(|(_, session)| session)
+            guard.take().map(|(_, config, session)| (config, session))
         } else {
             None
         }
     };
 
-    let session = if let Some(verified) = pending {
+    let (config, session) = if let Some(verified) = pending {
         verified
     } else {
         let config = state
@@ -193,14 +199,17 @@ pub async fn connect(id: String, state: State<'_, AppState>) -> Result<(), AppEr
                 message: "connection not found".to_owned(),
             })?;
 
-        Session::connect(config)
+        let session = Session::connect(config.clone())
             .await
-            .map_err(|err| AppError::from(&err))?
+            .map_err(|err| AppError::from(&err))?;
+        (config, session)
     };
 
     let cancel_handle = session.cancel_handle();
     *state.active_cancel.lock().await = Some(cancel_handle);
     *state.active_session.lock().await = Some(session);
+    *state.metadata_session.lock().await = None;
+    *state.active_config.lock().await = Some(config);
     *state.active_connection_id.lock().await = Some(id.clone());
     info!(connection_id = %id, "active session connected");
     Ok(())
@@ -235,10 +244,36 @@ pub async fn cancel(state: State<'_, AppState>) -> Result<(), AppError> {
     handle.cancel().await.map_err(|err| AppError::from(&err))
 }
 
-/// Lists all databases visible to the active session.
+/// Opens or reuses the dedicated stateless metadata session for schema/table browsing.
+///
+/// Unlike `active_session` (which holds user transactions and temp tables and is never
+/// reconnected silently), `metadata_session` is read-only and isolated from query state.
+async fn ensure_metadata_session(
+    state: &AppState,
+) -> Result<tokio::sync::MutexGuard<'_, Option<Session>>, AppError> {
+    let mut guard = state.metadata_session.lock().await;
+    if guard.is_none() {
+        let config = state
+            .active_config
+            .lock()
+            .await
+            .clone()
+            .ok_or_else(|| AppError {
+                code: None,
+                message: "no active connection".to_owned(),
+            })?;
+        let session = Session::connect(config)
+            .await
+            .map_err(|err| AppError::from(&err))?;
+        *guard = Some(session);
+    }
+    Ok(guard)
+}
+
+/// Lists all databases visible to the active connection using the dedicated metadata session.
 #[tauri::command]
 pub async fn list_databases(state: State<'_, AppState>) -> Result<Vec<String>, AppError> {
-    let mut guard = state.active_session.lock().await;
+    let mut guard = ensure_metadata_session(&state).await?;
     let Some(session) = guard.as_mut() else {
         return Err(AppError {
             code: None,
@@ -251,13 +286,13 @@ pub async fn list_databases(state: State<'_, AppState>) -> Result<Vec<String>, A
         .map_err(|err| AppError::from(&err))
 }
 
-/// Lists all tables and views in `database`.
+/// Lists all tables and views in `database` using the dedicated metadata session.
 #[tauri::command]
 pub async fn list_tables(
     database: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<TableSummary>, AppError> {
-    let mut guard = state.active_session.lock().await;
+    let mut guard = ensure_metadata_session(&state).await?;
     let Some(session) = guard.as_mut() else {
         return Err(AppError {
             code: None,
@@ -270,14 +305,14 @@ pub async fn list_tables(
         .map_err(|err| AppError::from(&err))
 }
 
-/// Describes columns and indexes for `database.table`.
+/// Describes columns and indexes for `database.table` using the dedicated metadata session.
 #[tauri::command]
 pub async fn describe_table(
     database: String,
     table: String,
     state: State<'_, AppState>,
 ) -> Result<TableDetails, AppError> {
-    let mut guard = state.active_session.lock().await;
+    let mut guard = ensure_metadata_session(&state).await?;
     let Some(session) = guard.as_mut() else {
         return Err(AppError {
             code: None,
@@ -290,14 +325,14 @@ pub async fn describe_table(
         .map_err(|err| AppError::from(&err))
 }
 
-/// Previews up to 1000 rows of `database.table`.
+/// Previews up to 1000 rows of `database.table` using the dedicated metadata session.
 #[tauri::command]
 pub async fn preview_table(
     database: String,
     table: String,
     state: State<'_, AppState>,
 ) -> Result<QueryResult, AppError> {
-    let mut guard = state.active_session.lock().await;
+    let mut guard = ensure_metadata_session(&state).await?;
     let Some(session) = guard.as_mut() else {
         return Err(AppError {
             code: None,

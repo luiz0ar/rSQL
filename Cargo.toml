@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/db-core"]
+members = ["crates/db-core", "src-tauri"]
 
 [workspace.package]
 edition = "2024"

@@ -134,7 +134,7 @@ jobs:
       - name: Start MySQL 8.4 container
         run: docker compose up -d --wait mysql
       - name: Run db-core integration tests
-        run: cargo test -p db-core --test execute --locked
+        run: cargo test -p db-core --tests --locked
       - name: Tear down MySQL container
         if: always()
         run: docker compose down -v

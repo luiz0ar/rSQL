@@ -21,6 +21,7 @@ pub fn test_config() -> ConnectionConfig {
     }
 }
 
+#[allow(dead_code)]
 pub fn test_ca_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("..")

@@ -62,6 +62,10 @@ impl Session {
         )
     }
 
+    pub(crate) fn conn_mut(&mut self) -> &mut Conn {
+        &mut self.conn
+    }
+
     /// Executes a single SQL statement and collects up to [`MAX_ROWS`] rows.
     ///
     /// # Errors

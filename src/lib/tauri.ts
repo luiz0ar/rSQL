@@ -37,6 +37,12 @@ export async function saveConnection(
   return invoke<string>("save_connection", { input });
 }
 
+export async function testConnection(
+  input: SaveConnectionInput
+): Promise<void> {
+  return invoke<void>("test_connection", { input });
+}
+
 export async function connect(id: string): Promise<void> {
   return invoke<void>("connect", { id });
 }

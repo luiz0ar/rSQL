@@ -6,6 +6,7 @@ import {
   listConnections,
   normalizeAppError,
   saveConnection,
+  testConnection,
 } from "@/lib/tauri";
 import type {
   AppError,
@@ -23,6 +24,9 @@ export function useWorkspace() {
   const [queryState, setQueryState] = useState<QueryState>({ status: "idle" });
   const [dialogOpen, setDialogOpen] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
+  const [isTesting, setIsTesting] = useState(false);
+  const [testSucceeded, setTestSucceeded] = useState(false);
+  const [isSwitchingConnection, setIsSwitchingConnection] = useState(false);
   const [connectionError, setConnectionError] = useState<AppError | null>(null);
 
   const activeConnection =
@@ -38,12 +42,28 @@ export function useWorkspace() {
 
   const openNewConnection = useCallback(() => {
     setConnectionError(null);
+    setTestSucceeded(false);
     setDialogOpen(true);
+  }, []);
+
+  const testConnectionInput = useCallback(async (input: SaveConnectionInput) => {
+    setIsTesting(true);
+    setConnectionError(null);
+    setTestSucceeded(false);
+    try {
+      await testConnection(input);
+      setTestSucceeded(true);
+    } catch (err) {
+      setConnectionError(normalizeAppError(err));
+    } finally {
+      setIsTesting(false);
+    }
   }, []);
 
   const connectAndSave = useCallback(async (input: SaveConnectionInput) => {
     setIsConnecting(true);
     setConnectionError(null);
+    setTestSucceeded(false);
     try {
       const id = await saveConnection(input);
       await connect(id);
@@ -61,7 +81,8 @@ export function useWorkspace() {
 
   const selectConnection = useCallback(
     async (id: string) => {
-      if (id === activeConnectionId) return;
+      if (id === activeConnectionId || isSwitchingConnection) return;
+      setIsSwitchingConnection(true);
       try {
         await connect(id);
         setActiveConnectionId(id);
@@ -72,9 +93,11 @@ export function useWorkspace() {
       } catch (err) {
         const appErr = normalizeAppError(err);
         toast.error(appErr.message);
+      } finally {
+        setIsSwitchingConnection(false);
       }
     },
-    [activeConnectionId, connections]
+    [activeConnectionId, connections, isSwitchingConnection]
   );
 
   const runQuery = useCallback(
@@ -114,8 +137,12 @@ export function useWorkspace() {
     dialogOpen,
     setDialogOpen,
     isConnecting,
+    isTesting,
+    testSucceeded,
+    isSwitchingConnection,
     connectionError,
     openNewConnection,
+    testConnectionInput,
     connectAndSave,
     selectConnection,
     runQuery,

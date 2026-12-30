@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertCircle, Loader2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import { Controller, useForm } from "react-hook-form";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -26,7 +26,10 @@ import type { AppError, SaveConnectionInput } from "@/types/db";
 type ConnectionDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onTestConnection: (input: SaveConnectionInput) => Promise<void>;
   onConnect: (input: SaveConnectionInput) => Promise<void>;
+  isTesting: boolean;
+  testSucceeded: boolean;
   isSubmitting: boolean;
   serverError: AppError | null;
 };
@@ -34,7 +37,10 @@ type ConnectionDialogProps = {
 export function ConnectionDialog({
   open,
   onOpenChange,
+  onTestConnection,
   onConnect,
+  isTesting,
+  testSucceeded,
   isSubmitting,
   serverError,
 }: ConnectionDialogProps) {
@@ -56,8 +62,14 @@ export function ConnectionDialog({
     },
   });
 
-  const submit = handleSubmit(async (parsed) => {
+  const isBusy = isSubmitting || isTesting;
+
+  const submitConnect = handleSubmit(async (parsed) => {
     await onConnect(toSaveConnectionInput(parsed));
+  });
+
+  const submitTest = handleSubmit(async (parsed) => {
+    await onTestConnection(toSaveConnectionInput(parsed));
   });
 
   return (
@@ -66,12 +78,12 @@ export function ConnectionDialog({
         <DialogHeader>
           <DialogTitle>New connection</DialogTitle>
           <DialogDescription>
-            Connect to a MySQL server. Passwords are kept out of logs and never
-            returned to the UI.
+            Connect to a MySQL server. Passwords are stored only in the Windows
+            Credential Manager and never returned to the UI.
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={submit} noValidate className="space-y-4">
+        <form onSubmit={submitConnect} noValidate className="space-y-4">
           {serverError && (
             <Alert variant="destructive">
               <AlertCircle className="size-4" aria-hidden="true" />
@@ -81,6 +93,16 @@ export function ConnectionDialog({
                   : serverError.message}
               </AlertDescription>
             </Alert>
+          )}
+
+          {testSucceeded && !serverError && (
+            <div
+              role="status"
+              className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-400"
+            >
+              <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+              <span>Connection successful</span>
+            </div>
           )}
 
           <div className="space-y-1.5">
@@ -210,8 +232,20 @@ export function ConnectionDialog({
             </Label>
           </div>
 
-          <DialogFooter>
-            <Button type="submit" disabled={isSubmitting}>
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isBusy}
+              onClick={() => void submitTest()}
+            >
+              {isTesting && (
+                <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" />
+              )}
+              {isTesting ? "Testing..." : "Test connection"}
+            </Button>
+
+            <Button type="submit" disabled={isBusy}>
               {isSubmitting && (
                 <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" />
               )}

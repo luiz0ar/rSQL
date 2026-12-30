@@ -12,6 +12,7 @@ import type { ConnectionSummary } from "@/types/db";
 type TopBarProps = {
   connections: ConnectionSummary[];
   activeConnection: ConnectionSummary | null;
+  isSwitchingConnection: boolean;
   isRunning: boolean;
   onSelectConnection: (id: string) => void;
   onOpenNewConnection: () => void;
@@ -21,6 +22,7 @@ type TopBarProps = {
 export function TopBar({
   connections,
   activeConnection,
+  isSwitchingConnection,
   isRunning,
   onSelectConnection,
   onOpenNewConnection,
@@ -35,20 +37,32 @@ export function TopBar({
               variant="ghost"
               size="sm"
               className="gap-2 font-normal"
+              disabled={isSwitchingConnection}
               aria-label="Select connection"
             />
           }
         >
-          <span
-            aria-hidden="true"
-            className={
-              activeConnection
-                ? "size-2 rounded-full bg-emerald-500"
-                : "size-2 rounded-full bg-muted-foreground/40"
-            }
-          />
+          {isSwitchingConnection ? (
+            <Loader2
+              className="size-3.5 animate-spin text-muted-foreground"
+              aria-hidden="true"
+            />
+          ) : (
+            <span
+              aria-hidden="true"
+              className={
+                activeConnection
+                  ? "size-2 rounded-full bg-emerald-500"
+                  : "size-2 rounded-full bg-muted-foreground/40"
+              }
+            />
+          )}
           <span className="max-w-56 truncate text-sm font-medium">
-            {activeConnection ? activeConnection.name : "No connection"}
+            {isSwitchingConnection
+              ? "Connecting..."
+              : activeConnection
+                ? activeConnection.name
+                : "No connection"}
           </span>
           <ChevronDown
             className="size-3.5 text-muted-foreground"
@@ -81,7 +95,7 @@ export function TopBar({
       <Button
         size="sm"
         onClick={onRun}
-        disabled={!activeConnection || isRunning}
+        disabled={!activeConnection || isRunning || isSwitchingConnection}
         className="gap-1.5 px-4"
       >
         {isRunning ? (

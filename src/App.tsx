@@ -22,8 +22,12 @@ export function App() {
     dialogOpen,
     setDialogOpen,
     isConnecting,
+    isTesting,
+    testSucceeded,
+    isSwitchingConnection,
     connectionError,
     openNewConnection,
+    testConnectionInput,
     connectAndSave,
     selectConnection,
     runQuery,
@@ -47,6 +51,7 @@ export function App() {
       <TopBar
         connections={connections}
         activeConnection={activeConnection}
+        isSwitchingConnection={isSwitchingConnection}
         isRunning={queryState.status === "running"}
         onSelectConnection={(id) => void selectConnection(id)}
         onOpenNewConnection={openNewConnection}
@@ -83,7 +88,10 @@ export function App() {
       <ConnectionDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
+        onTestConnection={testConnectionInput}
         onConnect={connectAndSave}
+        isTesting={isTesting}
+        testSucceeded={testSucceeded}
         isSubmitting={isConnecting}
         serverError={connectionError}
       />

@@ -13,7 +13,10 @@ describe("ConnectionDialog", () => {
       <ConnectionDialog
         open={true}
         onOpenChange={vi.fn()}
+        onTestConnection={vi.fn()}
         onConnect={onConnect}
+        isTesting={false}
+        testSucceeded={false}
         isSubmitting={false}
         serverError={null}
       />
@@ -34,7 +37,10 @@ describe("ConnectionDialog", () => {
       <ConnectionDialog
         open={true}
         onOpenChange={vi.fn()}
+        onTestConnection={vi.fn()}
         onConnect={onConnect}
+        isTesting={false}
+        testSucceeded={false}
         isSubmitting={false}
         serverError={null}
       />
@@ -65,19 +71,67 @@ describe("ConnectionDialog", () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
-  it("disables submit button while connecting and renders server error alert", () => {
+  it("tests connection without saving and displays success notice", async () => {
+    const user = userEvent.setup();
+    const onTestConnection = vi.fn().mockResolvedValue(undefined);
+    const onConnect = vi.fn().mockResolvedValue(undefined);
+
+    const { container } = render(
+      <ConnectionDialog
+        open={true}
+        onOpenChange={vi.fn()}
+        onTestConnection={onTestConnection}
+        onConnect={onConnect}
+        isTesting={false}
+        testSucceeded={true}
+        isSubmitting={false}
+        serverError={null}
+      />
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /connection successful/i
+    );
+
+    await user.type(screen.getByLabelText(/^name$/i), "Docker MySQL");
+    await user.type(screen.getByLabelText(/^user$/i), "rsql");
+    await user.click(
+      screen.getByRole("button", { name: /test connection/i })
+    );
+
+    await waitFor(() => {
+      expect(onTestConnection).toHaveBeenCalledWith({
+        name: "Docker MySQL",
+        host: "localhost",
+        port: 3306,
+        user: "rsql",
+        password: "",
+        database: null,
+        useSsl: false,
+      });
+    });
+    expect(onConnect).not.toHaveBeenCalled();
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("disables both actions while connecting and renders server error alert", () => {
     render(
       <ConnectionDialog
         open={true}
         onOpenChange={vi.fn()}
+        onTestConnection={vi.fn()}
         onConnect={vi.fn()}
+        isTesting={false}
+        testSucceeded={false}
         isSubmitting={true}
         serverError={{ code: 1045, message: "Access denied for user" }}
       />
     );
 
-    const submitButton = screen.getByRole("button", { name: /connecting/i });
-    expect(submitButton).toBeDisabled();
+    expect(screen.getByRole("button", { name: /connecting/i })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: /test connection/i })
+    ).toBeDisabled();
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Error 1045: Access denied for user"
     );

@@ -30,6 +30,11 @@ if (typeof globalThis.ResizeObserver === "undefined") {
   };
 }
 
+// jsdom lacks scrollIntoView (used by cmdk Command list).
+if (typeof Element.prototype.scrollIntoView !== "function") {
+  Element.prototype.scrollIntoView = () => {};
+}
+
 // jsdom lacks matchMedia (used by sonner / theme queries).
 if (typeof window.matchMedia !== "function") {
   Object.defineProperty(window, "matchMedia", {

@@ -1,6 +1,8 @@
+import { useImperativeHandle, useRef, type Ref } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { SqlEditorHandle } from "@/components/SqlEditor";
 import App from "./App";
 
 const mockListConnections = vi.fn();
@@ -23,22 +25,32 @@ vi.mock("@/lib/tauri", async (importOriginal) => {
   };
 });
 
-// CodeMirror relies on browser layout APIs unavailable in jsdom; use a simple textarea stand-in.
+// CodeMirror relies on browser layout APIs unavailable in jsdom; use a ref-capable textarea stand-in.
 vi.mock("@/components/SqlEditor", () => ({
   SqlEditor: ({
+    ref,
     value,
     onChange,
   }: {
+    ref?: Ref<SqlEditorHandle>;
     value: string;
+    resolvedTheme: "light" | "dark";
     onChange: (v: string) => void;
     onRun: (sql: string) => void;
-  }) => (
-    <textarea
-      aria-label="SQL editor"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-    />
-  ),
+  }) => {
+    const innerRef = useRef<HTMLTextAreaElement | null>(null);
+    useImperativeHandle(ref, () => ({
+      focus: () => innerRef.current?.focus(),
+    }));
+    return (
+      <textarea
+        ref={innerRef}
+        aria-label="SQL editor"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    );
+  },
 }));
 
 const savedConn = {
@@ -51,9 +63,11 @@ const savedConn = {
   useSsl: false,
 };
 
-describe("App cancellation & Esc priority", () => {
+describe("App shortcuts, palette, theme & Esc priority", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.clear();
+    document.documentElement.classList.remove("dark");
     mockListConnections.mockResolvedValue([savedConn]);
     mockConnect.mockResolvedValue(undefined);
   });
@@ -117,21 +131,59 @@ describe("App cancellation & Esc priority", () => {
       await screen.findByRole("button", { name: /^cancel$/i })
     ).toBeInTheDocument();
 
-    // Open New connection dialog while query is running.
     await user.keyboard("{Control>}n{/Control}");
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
 
-    // First Esc closes the dialog and must NOT cancel the query.
     await user.keyboard("{Escape}");
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
     expect(mockCancelQuery).not.toHaveBeenCalled();
 
-    // Second Esc (with dialog closed) cancels the running query.
     await user.keyboard("{Escape}");
     await waitFor(() => {
       expect(mockCancelQuery).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it("opens Command Palette with Ctrl+K, Shortcuts with F1, focuses editor with Ctrl+L, and toggles theme with Ctrl+Shift+L", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    // Ctrl+K opens Command Palette
+    await user.keyboard("{Control>}k{/Control}");
+    expect(
+      await screen.findByPlaceholderText(/type a command or connection/i)
+    ).toBeInTheDocument();
+
+    // Esc closes Command Palette
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(
+        screen.queryByPlaceholderText(/type a command or connection/i)
+      ).not.toBeInTheDocument();
+    });
+
+    // F1 opens Shortcuts Dialog listing all 7 shortcuts
+    await user.keyboard("{F1}");
+    expect(
+      await screen.findByPlaceholderText(/filter shortcuts/i)
+    ).toBeInTheDocument();
+    expect(screen.getByText("Ctrl+Enter")).toBeInTheDocument();
+    expect(screen.getByText("Ctrl+Shift+L")).toBeInTheDocument();
+
+    // Ctrl+L closes overlay and focuses the SQL editor
+    await user.keyboard("{Control>}l{/Control}");
+    await waitFor(() => {
+      expect(screen.getByLabelText("SQL editor")).toHaveFocus();
+    });
+
+    // Ctrl+Shift+L toggles dark theme and persists to localStorage
+    expect(document.documentElement).not.toHaveClass("dark");
+    await user.keyboard("{Control>}{Shift>}L{/Shift}{/Control}");
+    await waitFor(() => {
+      expect(document.documentElement).toHaveClass("dark");
+    });
+    expect(window.localStorage.getItem("rsql.theme")).toBe("dark");
   });
 });

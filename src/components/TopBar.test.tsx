@@ -18,6 +18,7 @@ describe("TopBar", () => {
   it("shows Run button when idle and connected", async () => {
     const user = userEvent.setup();
     const onRun = vi.fn();
+    const onOpenCommandPalette = vi.fn();
 
     const { container } = render(
       <TopBar
@@ -28,10 +29,18 @@ describe("TopBar", () => {
         isCancelling={false}
         onSelectConnection={vi.fn()}
         onOpenNewConnection={vi.fn()}
+        onOpenCommandPalette={onOpenCommandPalette}
         onRun={onRun}
         onCancel={vi.fn()}
       />
     );
+
+    const paletteButton = screen.getByRole("button", {
+      name: /open command palette/i,
+    });
+    expect(paletteButton).toHaveTextContent("Ctrl+K");
+    await user.click(paletteButton);
+    expect(onOpenCommandPalette).toHaveBeenCalledTimes(1);
 
     const runButton = screen.getByRole("button", { name: /^run$/i });
     expect(runButton).toBeEnabled();
@@ -53,6 +62,7 @@ describe("TopBar", () => {
         isCancelling={false}
         onSelectConnection={vi.fn()}
         onOpenNewConnection={vi.fn()}
+        onOpenCommandPalette={vi.fn()}
         onRun={vi.fn()}
         onCancel={onCancel}
       />
@@ -79,6 +89,7 @@ describe("TopBar", () => {
         isCancelling={true}
         onSelectConnection={vi.fn()}
         onOpenNewConnection={vi.fn()}
+        onOpenCommandPalette={vi.fn()}
         onRun={vi.fn()}
         onCancel={vi.fn()}
       />

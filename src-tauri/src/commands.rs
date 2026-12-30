@@ -2,49 +2,87 @@ use db_core::{AppError, DbError, QueryResult, Session};
 use tauri::State;
 use tracing::info;
 
-use crate::state::{AppState, ConnectionSummary, SaveConnectionInput, StoredConnection};
+use crate::state::{AppState, ConnectionSummary, SaveConnectionInput, ValidatedConnection};
 
-/// Lists all saved connections without passwords.
+/// Lists all saved connections from disk without passwords.
 #[tauri::command]
 pub async fn list_connections(
     state: State<'_, AppState>,
 ) -> Result<Vec<ConnectionSummary>, AppError> {
-    let connections = state.connections.lock().await;
-    Ok(connections.iter().map(|c| c.summary.clone()).collect())
+    state.store.load_all().map_err(|err| AppError::from(&err))
 }
 
-/// Validates and stores a connection, returning its generated ID.
+/// Tests connectivity and credentials without persisting anything or changing the active session.
+#[tauri::command]
+pub async fn test_connection(input: SaveConnectionInput) -> Result<(), AppError> {
+    let validated =
+        ValidatedConnection::try_from_input(input).map_err(|err| AppError::from(&err))?;
+    let _session = Session::connect(validated.to_config())
+        .await
+        .map_err(|err| AppError::from(&err))?;
+    info!("connection test succeeded");
+    Ok(())
+}
+
+/// Validates credentials against MySQL, persists metadata to JSON and password to Credential Manager,
+/// and caches the verified session for the immediately following `connect(id)` call.
 #[tauri::command]
 pub async fn save_connection(
     input: SaveConnectionInput,
     state: State<'_, AppState>,
 ) -> Result<String, AppError> {
-    let stored = StoredConnection::try_from_input(input).map_err(|err| AppError::from(&err))?;
-    let id = stored.summary.id.clone();
-    state.connections.lock().await.push(stored);
-    info!(connection_id = %id, "saved connection in memory");
+    let validated =
+        ValidatedConnection::try_from_input(input).map_err(|err| AppError::from(&err))?;
+
+    // Verify live connectivity before persisting so broken credentials are never saved.
+    let session = Session::connect(validated.to_config())
+        .await
+        .map_err(|err| AppError::from(&err))?;
+
+    let id = validated.summary.id.clone();
+    state
+        .store
+        .save(validated.summary, &validated.password)
+        .map_err(|err| AppError::from(&err))?;
+
+    *state.pending_session.lock().await = Some((id.clone(), session));
+    info!(connection_id = %id, "verified and saved connection");
     Ok(id)
 }
 
 /// Connects to a previously saved connection by ID and makes it the active session.
 #[tauri::command]
 pub async fn connect(id: String, state: State<'_, AppState>) -> Result<(), AppError> {
-    let config = {
-        let connections = state.connections.lock().await;
-        let Some(found) = connections.iter().find(|c| c.summary.id == id) else {
-            return Err(AppError {
-                code: None,
-                message: "connection not found".to_owned(),
-            });
-        };
-        found.to_config()
+    let pending = {
+        let mut guard = state.pending_session.lock().await;
+        if guard
+            .as_ref()
+            .is_some_and(|(pending_id, _)| *pending_id == id)
+        {
+            guard.take().map(|(_, session)| session)
+        } else {
+            None
+        }
     };
 
-    let session = Session::connect(config)
-        .await
-        .map_err(|err| AppError::from(&err))?;
-    let cancel_handle = session.cancel_handle();
+    let session = if let Some(verified) = pending {
+        verified
+    } else {
+        let config = state
+            .store
+            .load_config(&id)
+            .map_err(|err| AppError::from(&err))?
+            .ok_or_else(|| AppError {
+                code: None,
+                message: "connection not found".to_owned(),
+            })?;
 
+        Session::connect(config)
+            .await
+            .map_err(|err| AppError::from(&err))?
+    };
+
+    let cancel_handle = session.cancel_handle();
     *state.active_cancel.lock().await = Some(cancel_handle);
     *state.active_session.lock().await = Some(session);
     info!(connection_id = %id, "active session connected");

@@ -6,8 +6,10 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
-/// Public connection metadata sent to the frontend (never includes the password).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+use crate::storage::ConnectionStore;
+
+/// Public connection metadata persisted to JSON and sent to the frontend (never includes password).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectionSummary {
     pub id: String,
@@ -19,7 +21,7 @@ pub struct ConnectionSummary {
     pub use_ssl: bool,
 }
 
-/// Input payload for `save_connection` matching SPEC §4 and §6.
+/// Input payload for `save_connection` and `test_connection` matching SPEC §4 and §6.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SaveConnectionInput {
@@ -46,16 +48,15 @@ impl fmt::Debug for SaveConnectionInput {
     }
 }
 
-/// Internal connection record kept in memory for Delivery 2.
-/// Delivery 3 persists metadata to JSON and moves `password` to Windows Credential Manager.
+/// Validated connection record ready to be tested or persisted.
 #[derive(Clone)]
-pub struct StoredConnection {
+pub struct ValidatedConnection {
     pub summary: ConnectionSummary,
     pub password: SecretString,
 }
 
-impl StoredConnection {
-    /// Builds a validated [`StoredConnection`] from IPC input.
+impl ValidatedConnection {
+    /// Builds a validated [`ValidatedConnection`] from IPC input.
     ///
     /// # Errors
     /// Returns [`DbError::InvalidConfig`] when required fields are blank or port is `0`.
@@ -80,12 +81,12 @@ impl StoredConnection {
             use_ssl: input.use_ssl,
         };
 
-        let stored = Self {
+        let validated = Self {
             summary,
             password: SecretString::from(input.password),
         };
-        stored.to_config().validate()?;
-        Ok(stored)
+        validated.to_config().validate()?;
+        Ok(validated)
     }
 
     #[must_use]
@@ -110,11 +111,23 @@ impl StoredConnection {
 ///
 /// `active_cancel` is guarded by its own mutex so `cancel()` can run concurrently
 /// while `execute()` holds `active_session`.
-#[derive(Default)]
 pub struct AppState {
-    pub connections: Mutex<Vec<StoredConnection>>,
+    pub store: ConnectionStore,
+    pub pending_session: Mutex<Option<(String, Session)>>,
     pub active_session: Mutex<Option<Session>>,
     pub active_cancel: Mutex<Option<CancelHandle>>,
+}
+
+impl AppState {
+    #[must_use]
+    pub fn new(store: ConnectionStore) -> Self {
+        Self {
+            store,
+            pending_session: Mutex::new(None),
+            active_session: Mutex::new(None),
+            active_cancel: Mutex::new(None),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -135,12 +148,12 @@ mod tests {
 
     #[test]
     fn validates_and_normalizes_connection_input() {
-        let Ok(stored) = StoredConnection::try_from_input(sample_input()) else {
+        let Ok(validated) = ValidatedConnection::try_from_input(sample_input()) else {
             panic!("expected valid connection");
         };
-        assert_eq!(stored.summary.name, "Local Docker");
-        assert_eq!(stored.summary.database.as_deref(), Some("rsql_test"));
-        assert_ne!(stored.summary.id, "");
+        assert_eq!(validated.summary.name, "Local Docker");
+        assert_eq!(validated.summary.database.as_deref(), Some("rsql_test"));
+        assert_ne!(validated.summary.id, "");
     }
 
     #[test]
@@ -148,17 +161,17 @@ mod tests {
         let mut input = sample_input();
         input.name = "   ".to_owned();
         assert!(matches!(
-            StoredConnection::try_from_input(input),
+            ValidatedConnection::try_from_input(input),
             Err(DbError::InvalidConfig(_))
         ));
     }
 
     #[test]
     fn summary_json_never_contains_password() {
-        let Ok(stored) = StoredConnection::try_from_input(sample_input()) else {
+        let Ok(validated) = ValidatedConnection::try_from_input(sample_input()) else {
             panic!("expected valid connection");
         };
-        let Ok(json) = serde_json::to_string(&stored.summary) else {
+        let Ok(json) = serde_json::to_string(&validated.summary) else {
             panic!("failed to serialize summary");
         };
         assert!(!json.contains("very-secret-password"));

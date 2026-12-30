@@ -1,7 +1,12 @@
 mod commands;
 mod state;
+mod storage;
+
+use std::sync::Arc;
 
 use state::AppState;
+use storage::{ConnectionStore, KeyringSecretStore};
+use tauri::Manager;
 use tracing::error;
 
 /// Entry point for the Tauri desktop application.
@@ -15,9 +20,17 @@ pub fn run() {
         .try_init();
 
     let result = tauri::Builder::default()
-        .manage(AppState::default())
+        .setup(|app| {
+            let app_data_dir = app.path().app_data_dir()?;
+            let connections_path = app_data_dir.join("connections.json");
+            let store =
+                ConnectionStore::new(connections_path, Arc::new(KeyringSecretStore::production()));
+            app.manage(AppState::new(store));
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             commands::list_connections,
+            commands::test_connection,
             commands::save_connection,
             commands::connect,
             commands::execute,

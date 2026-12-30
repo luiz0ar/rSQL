@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Plus } from "lucide-react";
 import { CommandPalette } from "@/components/CommandPalette";
 import { ConnectionDialog } from "@/components/ConnectionDialog";
 import { ResultPane } from "@/components/ResultPane";
@@ -9,6 +10,7 @@ import { StatusBar } from "@/components/StatusBar";
 import { TabBar } from "@/components/TabBar";
 import { TableTabView } from "@/components/TableTabView";
 import { TopBar } from "@/components/TopBar";
+import { Button } from "@/components/ui/button";
 import {
   ResizableHandle,
   ResizablePanel,
@@ -203,7 +205,9 @@ export function App() {
         handleOpenQueryTab();
       } else if (key === "w") {
         event.preventDefault();
-        closeTab(activeTabId);
+        if (activeTabId) {
+          closeTab(activeTabId);
+        }
       } else if (key === "b") {
         event.preventDefault();
         setSidebarOpen((prev) => !prev);
@@ -274,7 +278,33 @@ export function App() {
               />
             </ResizablePanel>
           </ResizablePanelGroup>
-        ) : null}
+        ) : (
+          <section
+            aria-label="Welcome"
+            className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center"
+          >
+            <h1 className="text-lg font-medium tracking-tight text-foreground">
+              Welcome to rSQL
+            </h1>
+            <p className="max-w-sm text-xs text-muted-foreground">
+              Open a new query tab with{" "}
+              <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[11px]">
+                Ctrl+T
+              </kbd>{" "}
+              or select a table from the sidebar.
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => handleOpenQueryTab()}
+              className="gap-1.5"
+            >
+              <Plus className="size-3.5" aria-hidden="true" />
+              New query
+            </Button>
+          </section>
+        )}
       </div>
     </div>
   );
@@ -364,7 +394,9 @@ export function App() {
         onCancelQuery={() => void cancelRunningQuery()}
         onFocusEditor={focusEditor}
         onNewQueryTab={() => handleOpenQueryTab()}
-        onCloseActiveTab={() => closeTab(activeTabId)}
+        onCloseActiveTab={() => {
+          if (activeTabId) closeTab(activeTabId);
+        }}
         onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
         onRefreshSchema={() => void refreshSchema()}
         onOpenNewConnection={openNewConnection}

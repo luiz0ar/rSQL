@@ -325,4 +325,24 @@ describe("App shortcuts, palette, theme & Esc priority", () => {
       ).not.toBeInTheDocument();
     });
   });
+
+  it("shows Welcome to rSQL when the last tab is closed and opens Query 2 sequentially on Ctrl+T", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    expect(screen.getByRole("button", { name: "Query 1" })).toBeInTheDocument();
+
+    // Close the only open tab
+    await user.keyboard("{Control>}w{/Control}");
+    expect(await screen.findByText("Welcome to rSQL")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Query 1" })
+    ).not.toBeInTheDocument();
+
+    // Opening a new query tab creates Query 2 (not skipping to Query 3)
+    await user.keyboard("{Control>}t{/Control}");
+    expect(
+      await screen.findByRole("button", { name: "Query 2" })
+    ).toHaveAttribute("aria-current", "page");
+  });
 });

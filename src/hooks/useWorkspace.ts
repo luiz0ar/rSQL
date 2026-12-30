@@ -105,7 +105,7 @@ export function useWorkspace() {
   const [tabs, setTabs] = useState<WorkspaceTab[]>(() => [
     createInitialQueryTab(1),
   ]);
-  const [activeTabId, setActiveTabId] = useState<string>("query-1");
+  const [activeTabId, setActiveTabId] = useState<string | null>("query-1");
 
   // Schema explorer sidebar state
   const [databases, setDatabases] = useState<string[]>([]);
@@ -499,18 +499,13 @@ export function useWorkspace() {
 
         const remaining = prev.filter((t) => t.id !== id);
         if (remaining.length === 0) {
-          const freshIndex = nextQueryIndexRef.current;
-          nextQueryIndexRef.current += 1;
-          const fresh = createInitialQueryTab(freshIndex, "");
-          setActiveTabId(fresh.id);
-          return [fresh];
+          setActiveTabId(null);
+          return [];
         }
 
         if (activeTabId === id) {
           const nextTab = remaining[Math.min(idx, remaining.length - 1)];
-          if (nextTab) {
-            setActiveTabId(nextTab.id);
-          }
+          setActiveTabId(nextTab ? nextTab.id : null);
         }
         return remaining;
       });
@@ -520,6 +515,7 @@ export function useWorkspace() {
 
   const setActiveQuerySql = useCallback(
     (nextSql: string) => {
+      if (!activeTabId) return;
       updateTab(activeTabId, (tab) =>
         tab.kind === "query" ? { ...tab, sql: nextSql } : tab
       );

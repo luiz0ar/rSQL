@@ -4,7 +4,7 @@ import type { WorkspaceTab } from "@/types/db";
 
 type TabBarProps = {
   tabs: WorkspaceTab[];
-  activeTabId: string;
+  activeTabId: string | null;
   onSelectTab: (id: string) => void;
   onCloseTab: (id: string) => void;
   onNewQueryTab: () => void;

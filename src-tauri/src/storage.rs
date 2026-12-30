@@ -288,6 +288,7 @@ impl ConnectionStore {
 
         let password = self.secrets.get_password(&summary.id)?;
         Ok(Some(ConnectionConfig {
+            engine: summary.engine,
             host: summary.host,
             port: summary.port,
             user: summary.user,
@@ -384,6 +385,7 @@ mod tests {
     fn sample_summary(id: &str) -> ConnectionSummary {
         ConnectionSummary {
             id: id.to_owned(),
+            engine: db_core::DatabaseEngine::MySql,
             name: "Local Docker".to_owned(),
             host: "localhost".to_owned(),
             port: 3307,
@@ -530,6 +532,35 @@ mod tests {
             store.load_all(),
             Err(StorageError::Serialization(_))
         ));
+        Ok(())
+    }
+
+    #[test]
+    fn legacy_json_without_engine_defaults_to_mysql() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = TempDir::new()?;
+        let path = dir.path().join("connections.json");
+        fs::write(
+            &path,
+            r#"{
+  "version": 1,
+  "connections": [
+    {
+      "id": "legacy-1",
+      "name": "Legacy MySQL",
+      "host": "localhost",
+      "port": 3306,
+      "user": "root",
+      "database": "app",
+      "useSsl": false
+    }
+  ]
+}"#,
+        )?;
+
+        let store = ConnectionStore::new(path, Arc::new(InMemorySecretStore::default()));
+        let list = store.load_all()?;
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].engine, db_core::DatabaseEngine::MySql);
         Ok(())
     }
 

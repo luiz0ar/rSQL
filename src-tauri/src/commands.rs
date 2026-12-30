@@ -36,6 +36,7 @@ pub async fn test_connection(
 
     let validated = ValidatedConnection::build(
         input.id.unwrap_or_default(),
+        input.engine,
         &input.name,
         &input.host,
         input.port,
@@ -96,6 +97,7 @@ pub async fn update_connection(
 
     let validated = ValidatedConnection::build(
         input.id.clone(),
+        input.engine,
         &input.name,
         &input.host,
         input.port,

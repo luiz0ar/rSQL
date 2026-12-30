@@ -1,6 +1,6 @@
 use std::fmt;
 
-use db_core::{CancelHandle, ConnectionConfig, DbError, Session, SslMode};
+use db_core::{CancelHandle, ConnectionConfig, DatabaseEngine, DbError, Session, SslMode};
 use secrecy::SecretString;
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
@@ -13,6 +13,8 @@ use crate::storage::ConnectionStore;
 #[serde(rename_all = "camelCase")]
 pub struct ConnectionSummary {
     pub id: String,
+    #[serde(default)]
+    pub engine: DatabaseEngine,
     pub name: String,
     pub host: String,
     pub port: u16,
@@ -25,6 +27,8 @@ pub struct ConnectionSummary {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SaveConnectionInput {
+    #[serde(default)]
+    pub engine: DatabaseEngine,
     pub name: String,
     pub host: String,
     pub port: u16,
@@ -37,6 +41,7 @@ pub struct SaveConnectionInput {
 impl fmt::Debug for SaveConnectionInput {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("SaveConnectionInput")
+            .field("engine", &self.engine)
             .field("name", &self.name)
             .field("host", &self.host)
             .field("port", &self.port)
@@ -55,6 +60,8 @@ impl fmt::Debug for SaveConnectionInput {
 #[serde(rename_all = "camelCase")]
 pub struct UpdateConnectionInput {
     pub id: String,
+    #[serde(default)]
+    pub engine: DatabaseEngine,
     pub name: String,
     pub host: String,
     pub port: u16,
@@ -68,6 +75,7 @@ impl fmt::Debug for UpdateConnectionInput {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("UpdateConnectionInput")
             .field("id", &self.id)
+            .field("engine", &self.engine)
             .field("name", &self.name)
             .field("host", &self.host)
             .field("port", &self.port)
@@ -86,6 +94,8 @@ impl fmt::Debug for UpdateConnectionInput {
 #[serde(rename_all = "camelCase")]
 pub struct TestConnectionInput {
     pub id: Option<String>,
+    #[serde(default)]
+    pub engine: DatabaseEngine,
     pub name: String,
     pub host: String,
     pub port: u16,
@@ -99,6 +109,7 @@ impl fmt::Debug for TestConnectionInput {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("TestConnectionInput")
             .field("id", &self.id)
+            .field("engine", &self.engine)
             .field("name", &self.name)
             .field("host", &self.host)
             .field("port", &self.port)
@@ -125,6 +136,7 @@ impl ValidatedConnection {
     pub fn try_from_input(input: SaveConnectionInput) -> Result<Self, DbError> {
         Self::build(
             Uuid::new_v4().to_string(),
+            input.engine,
             &input.name,
             &input.host,
             input.port,
@@ -142,6 +154,7 @@ impl ValidatedConnection {
     #[allow(clippy::too_many_arguments)]
     pub fn build(
         id: String,
+        engine: DatabaseEngine,
         name: &str,
         host: &str,
         port: u16,
@@ -161,6 +174,7 @@ impl ValidatedConnection {
 
         let summary = ConnectionSummary {
             id,
+            engine,
             name: trimmed_name,
             host: host.trim().to_owned(),
             port,
@@ -177,6 +191,7 @@ impl ValidatedConnection {
     #[must_use]
     pub fn to_config(&self) -> ConnectionConfig {
         ConnectionConfig {
+            engine: self.summary.engine,
             host: self.summary.host.clone(),
             port: self.summary.port,
             user: self.summary.user.clone(),
@@ -223,6 +238,7 @@ mod tests {
 
     fn sample_input() -> SaveConnectionInput {
         SaveConnectionInput {
+            engine: DatabaseEngine::MySql,
             name: "Local Docker".to_owned(),
             host: "localhost".to_owned(),
             port: 3307,

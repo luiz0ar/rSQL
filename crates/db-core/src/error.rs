@@ -39,10 +39,13 @@ impl From<&DbError> for AppError {
                 code: Some(*code),
                 message: message.clone(),
             },
+            DbError::Connection(message) => Self {
+                code: None,
+                message: message.clone(),
+            },
             DbError::InvalidConfig(_)
             | DbError::EmptyStatement
             | DbError::MultipleStatements
-            | DbError::Connection(_)
             | DbError::Cancelled => Self {
                 code: None,
                 message: err.to_string(),
@@ -64,13 +67,41 @@ impl From<mysql_async::Error> for DbError {
                     }
                 }
             }
+            mysql_async::Error::Driver(driver_err) => {
+                Self::Connection(format_driver_error(driver_err))
+            }
+            mysql_async::Error::Io(io_err) => Self::Connection(format_io_error(io_err)),
             other => Self::Connection(other.to_string()),
         }
     }
 }
 
+fn format_driver_error(err: mysql_async::DriverError) -> String {
+    match err {
+        mysql_async::DriverError::UnknownAuthPlugin { name } => format!(
+            "Unsupported MySQL authentication plugin '{name}'. Use 'caching_sha2_password' or 'mysql_native_password' on the server."
+        ),
+        mysql_async::DriverError::NoClientSslFlagFromServer => {
+            "Server does not support SSL/TLS connections.".to_owned()
+        }
+        mysql_async::DriverError::ConnectionClosed => {
+            "Connection to the MySQL server was closed.".to_owned()
+        }
+        other => other.to_string(),
+    }
+}
+
+fn format_io_error(err: mysql_async::IoError) -> String {
+    match err {
+        mysql_async::IoError::Io(io_err) => io_err.to_string(),
+        mysql_async::IoError::Tls(tls_err) => format!("TLS error: {tls_err}"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use std::io;
+
     use super::*;
 
     #[test]
@@ -101,6 +132,32 @@ mod tests {
             }
             other => panic!("expected DbError::Server, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn maps_unknown_auth_plugin_to_actionable_message() {
+        let mysql_err = mysql_async::Error::Driver(mysql_async::DriverError::UnknownAuthPlugin {
+            name: "sha256_password".to_owned(),
+        });
+
+        let mapped = DbError::from(mysql_err);
+        let app_err = AppError::from(&mapped);
+        assert_eq!(app_err.code, None);
+        assert!(app_err.message.contains("sha256_password"));
+        assert!(app_err.message.contains("caching_sha2_password"));
+        assert!(!app_err.message.contains("Driver error"));
+    }
+
+    #[test]
+    fn strips_nested_io_error_prefixes() {
+        let mysql_err = mysql_async::Error::Io(mysql_async::IoError::Io(io::Error::new(
+            io::ErrorKind::ConnectionRefused,
+            "connection refused",
+        )));
+
+        let app_err = AppError::from(&DbError::from(mysql_err));
+        assert_eq!(app_err.code, None);
+        assert_eq!(app_err.message, "connection refused");
     }
 
     #[test]

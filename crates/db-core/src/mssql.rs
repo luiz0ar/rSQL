@@ -22,7 +22,7 @@ use crate::schema::{ColumnDetail, IndexDetail, TableDetails, TableSummary};
 /// Active Microsoft SQL Server session backed by `tiberius-ng`.
 pub(crate) struct MssqlSession {
     client: Client<Compat<TcpStream>>,
-    config: ConnectionConfig,
+    session_closed: bool,
     cancel_requested: Arc<AtomicBool>,
     cancel_notify: Arc<Notify>,
 }
@@ -52,7 +52,7 @@ impl MssqlSession {
 
         Ok(Self {
             client,
-            config: config.clone(),
+            session_closed: false,
             cancel_requested: Arc::new(AtomicBool::new(false)),
             cancel_notify: Arc::new(Notify::new()),
         })
@@ -66,6 +66,12 @@ impl MssqlSession {
     }
 
     pub(crate) async fn execute(&mut self, sql: &str) -> Result<QueryResult, DbError> {
+        if self.session_closed {
+            return Err(DbError::Connection(
+                "SQL Server session was closed after cancellation (any open transaction or temporary tables were lost). Reconnect to continue.".to_owned(),
+            ));
+        }
+
         self.cancel_requested.store(false, Ordering::SeqCst);
         let started = Instant::now();
 
@@ -75,11 +81,10 @@ impl MssqlSession {
             if let Err(err) = self.client.cancel_query().await {
                 warn!(error = %err, "failed to send TDS attention packet on cancel");
             }
-            // Re-establish a fresh TDS stream after Attention so subsequent queries
-            // cannot hit leftover protocol tokens in `tiberius-ng`'s packet buffer.
-            if let Ok(fresh) = open_client(&self.config).await {
-                self.client = fresh;
-            }
+            // `tiberius-ng` 0.14 leaves a shifted response token after Attention; rather than
+            // silently reconnecting (which would hide lost transactions or #temp tables),
+            // mark this session closed so the user is explicitly informed and reconnects.
+            self.session_closed = true;
             self.cancel_requested.store(false, Ordering::SeqCst);
             return Err(DbError::Cancelled);
         }

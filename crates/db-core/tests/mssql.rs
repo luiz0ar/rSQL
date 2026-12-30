@@ -230,8 +230,12 @@ async fn mssql_cancels_long_query() -> Result<(), DbError> {
         started.elapsed()
     );
 
-    let followup = session.execute("SELECT 1 AS alive").await?;
-    assert_eq!(followup.rows, vec![vec![Some("1".to_owned())]]);
+    // Must never silently reconnect after cancellation (would hide lost transactions/#temp tables).
+    let followup = session.execute("SELECT 1 AS alive").await;
+    assert!(
+        matches!(followup, Err(DbError::Connection(ref msg)) if msg.contains("closed after cancellation")),
+        "expected explicit session-closed error after cancel, got {followup:?}"
+    );
     Ok(())
 }
 

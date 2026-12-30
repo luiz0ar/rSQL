@@ -23,7 +23,7 @@ package.json        frontend scripts (pnpm + bun)
 pnpm-workspace.yaml pnpm build-script allowlist (esbuild: false)
 components.json     shadcn/ui config (base-nova, Tailwind v4)
 crates/db-core/     Rust core (#![forbid(unsafe_code)], no unwrap/expect)
-src-tauri/          thin Tauri 2 shell (state, storage, 6 commands, minimal capabilities/CSP)
+src-tauri/          thin Tauri 2 shell (state, storage, 8 commands, minimal capabilities/CSP)
 src/                React frontend (types/, lib/, hooks/, components/, components/ui/)
 docker/mysql/       init SQL (fixtures) and test certs (git-ignored)
 scripts/            dev.ps1 (Docker), gen-certs.ps1, check.ps1 (Rust + frontend gates)
@@ -41,8 +41,9 @@ Test connection: `localhost:3307`, database `rsql_test`, user `rsql` / `rsql_pas
 
 Verification, dev, and build:
 ```powershell
-./scripts/check.ps1       # cargo fmt, clippy (-D warnings), cargo test, pnpm test, pnpm build
+./scripts/check.ps1       # cargo fmt, clippy (-D warnings), cargo test, pnpm lint (oxlint + tsc), pnpm test, pnpm build
 pnpm dev                  # Vite dev server on http://localhost:1420 (via bun)
+pnpm lint                 # oxlint --deny-warnings && tsc -b --noEmit
 pnpm test                 # Vitest + Testing Library + vitest-axe
 pnpm build                # tsc -b && vite build
 pnpm tauri dev            # runs the full Tauri 2 desktop window
@@ -59,8 +60,8 @@ cargo run -p db-core --example run_sql -- "SELECT * FROM users"
 - Frontend uses shadcn/ui primitives (added via `bunx shadcn@latest add ...`), decoupled hooks (`useWorkspace`) vs presentational components, and discriminated unions (`QueryState`).
 
 ## Tests
-- Rust: 21 `db-core` unit + 17 `db-core` integration (Docker MySQL 3307, fail loudly if down) + 9 `src-tauri` unit/storage tests (including real Windows Credential Manager round-trip).
-- Frontend: 30 Vitest tests across 8 suites (`connectionSchema`, `sqlStatement`, `useTheme`, `TopBar`, `ResultPane` + `vitest-axe`, `CommandPalette` + `vitest-axe`, `ConnectionDialog` + Test connection + `vitest-axe`, `App` shortcuts, palette, theme & `Esc` dialog priority).
+- Rust: 21 `db-core` unit + 17 `db-core` integration (Docker MySQL 3307, fail loudly if down) + 12 `src-tauri` unit/storage tests (including edit/delete and real Windows Credential Manager round-trip).
+- Frontend: 32 Vitest tests across 8 suites (`connectionSchema`, `sqlStatement`, `useTheme`, `TopBar`, `ResultPane` + `vitest-axe`, `CommandPalette` + `vitest-axe`, `ConnectionDialog` create/edit/delete/test + `vitest-axe`, `App` shortcuts, palette, theme, `Esc` priority & 1045 auth recovery).
 - TDD flow: failing test first, then the smallest change that passes.
 
 ## Security
@@ -75,4 +76,4 @@ cargo run -p db-core --example run_sql -- "SELECT * FROM users"
 - Single writer: `Session` takes `&mut self`; `AppState` guards `active_cancel` with a separate mutex so `cancel` never blocks behind `execute`.
 - Cancellation flag: `CancelHandle` sets a shared `AtomicBool` before `KILL QUERY` so `SELECT SLEEP(30)` still returns `DbError::Cancelled`.
 - Truncation drain (spike resolved): `SET SESSION sql_select_limit = 1001` on connect + concurrent `KILL QUERY` + `drop_result()` fallback reduced 2.25M-row truncation from 11.3 s to 23 ms.
-- Persistence boundary: `ConnectionStore` lives in `src-tauri/src/storage.rs` (atomic temp+rename JSON write + `SecretStore` trait with rollback on failed JSON write); `save_connection` verifies live MySQL connectivity before persisting and hands the live session to `connect(id)`. `test_connection` verifies without saving.
+- Persistence boundary: `ConnectionStore` lives in `src-tauri/src/storage.rs` (atomic temp+rename JSON write + `SecretStore` trait with rollback on failed JSON write); `save_connection` and `update_connection` verify live MySQL connectivity before persisting and hand the live session to `connect(id)`. Blank password in edit mode reuses the Windows Credential Manager secret without exposing it to the UI. `test_connection` verifies without saving; `delete_connection` removes both JSON metadata and Credential Manager secret.

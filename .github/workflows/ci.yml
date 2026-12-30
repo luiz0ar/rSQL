@@ -1,0 +1,155 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Frontend (pnpm + bun + oxlint + Vitest + Vite)
+  # ---------------------------------------------------------------------------
+  frontend-lint:
+    name: Frontend · Lint (oxlint + tsc)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Run oxlint and TypeScript check
+        run: pnpm lint
+
+  frontend-test:
+    name: Frontend · Test (Vitest)
+    needs: [frontend-lint]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Run unit, component, and a11y tests
+        run: pnpm test
+
+  frontend-build:
+    name: Frontend · Build (Vite)
+    needs: [frontend-test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build production bundle
+        run: pnpm build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: dist/
+          retention-days: 1
+
+  # ---------------------------------------------------------------------------
+  # Backend (Rust workspace: db-core + src-tauri)
+  # ---------------------------------------------------------------------------
+  backend-lint:
+    name: Backend · Lint (rustfmt + clippy)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Create placeholder dist for Tauri context
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Set-Content -Path dist/index.html -Value '<!doctype html><html><body></body></html>'
+      - name: Check formatting
+        run: cargo fmt --all --check
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  backend-deny:
+    name: Backend · Security & Licenses (cargo-deny)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+
+  backend-test-unit:
+    name: Backend · Unit & Credential Manager Tests (Windows)
+    needs: [backend-lint]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Create placeholder dist for Tauri context
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Set-Content -Path dist/index.html -Value '<!doctype html><html><body></body></html>'
+      - name: Run workspace unit and Windows Credential Manager tests
+        run: cargo test --workspace --lib --locked
+
+  backend-test-integration:
+    name: Backend · MySQL 8.4 Integration Tests (db-core)
+    needs: [backend-lint]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install native-tls build headers
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pkg-config libssl-dev
+      - name: Generate test TLS certificates
+        run: |
+          mkdir -p docker/mysql/certs
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout docker/mysql/certs/ca-key.pem -out docker/mysql/certs/ca.pem -subj "/CN=rsql-test-ca"
+          openssl req -newkey rsa:2048 -nodes -keyout docker/mysql/certs/server-key.pem -out docker/mysql/certs/server-req.pem -subj "/CN=localhost"
+          printf "subjectAltName=DNS:localhost,IP:127.0.0.1" > docker/mysql/certs/ext.cnf
+          openssl x509 -req -in docker/mysql/certs/server-req.pem -days 1 -CA docker/mysql/certs/ca.pem -CAkey docker/mysql/certs/ca-key.pem -CAcreateserial -out docker/mysql/certs/server-cert.pem -extfile docker/mysql/certs/ext.cnf
+          chmod 644 docker/mysql/certs/*.pem
+      - name: Start MySQL 8.4 container
+        run: docker compose up -d --wait mysql
+      - name: Run db-core integration tests
+        run: cargo test -p db-core --test execute --locked
+      - name: Tear down MySQL container
+        if: always()
+        run: docker compose down -v
+
+  backend-build:
+    name: Backend · Release Build (Windows)
+    needs: [backend-test-unit, backend-test-integration, backend-deny, frontend-build]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: dist/
+      - name: Build release binary
+        run: cargo build --workspace --release --locked

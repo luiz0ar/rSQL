@@ -99,14 +99,18 @@ export function SqlEditor({
   onChange,
   onRun,
 }: SqlEditorProps) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const containerRef = useRef<HTMLElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const highlightCompartmentRef = useRef(new Compartment());
+  const initialValueRef = useRef(value);
+  const initialThemeRef = useRef(resolvedTheme);
   const onChangeRef = useRef(onChange);
   const onRunRef = useRef(onRun);
 
-  onChangeRef.current = onChange;
-  onRunRef.current = onRun;
+  useEffect(() => {
+    onChangeRef.current = onChange;
+    onRunRef.current = onRun;
+  }, [onChange, onRun]);
 
   useImperativeHandle(ref, () => ({
     focus: () => {
@@ -131,7 +135,7 @@ export function SqlEditor({
     );
 
     const state = EditorState.create({
-      doc: value,
+      doc: initialValueRef.current,
       extensions: [
         lineNumbers(),
         highlightActiveLine(),
@@ -142,7 +146,7 @@ export function SqlEditor({
         keymap.of([...defaultKeymap, ...historyKeymap]),
         editorTheme,
         highlightCompartmentRef.current.of(
-          resolvedTheme === "dark" ? darkHighlight : lightHighlight
+          initialThemeRef.current === "dark" ? darkHighlight : lightHighlight
         ),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
@@ -159,8 +163,6 @@ export function SqlEditor({
       view.destroy();
       viewRef.current = null;
     };
-    // Editor is initialized once; external value and theme updates are dispatched below.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -185,9 +187,8 @@ export function SqlEditor({
   }, [value]);
 
   return (
-    <div
+    <section
       ref={containerRef}
-      role="region"
       aria-label="SQL editor"
       className="h-full w-full overflow-hidden bg-background"
     />

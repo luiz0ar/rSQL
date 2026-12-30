@@ -41,9 +41,8 @@ function RunningNotice({ startedAt, cancelling }: RunningNoticeProps) {
   const seconds = (elapsedMs / 1000).toFixed(1);
 
   return (
-    <section
+    <output
       aria-label="Result area"
-      role="status"
       className="flex h-full flex-col items-center justify-center gap-2 p-6 text-xs text-muted-foreground"
     >
       <div className="flex items-center gap-2">
@@ -63,7 +62,7 @@ function RunningNotice({ startedAt, cancelling }: RunningNoticeProps) {
           to cancel
         </p>
       )}
-    </section>
+    </output>
   );
 }
 
@@ -72,8 +71,9 @@ type VirtualResultGridProps = {
 };
 
 function VirtualResultGrid({ result }: VirtualResultGridProps) {
-  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const scrollRef = useRef<HTMLElement | null>(null);
 
+  // oxlint-disable-next-line react/incompatible-library
   const virtualizer = useVirtualizer({
     count: result.rows.length,
     getScrollElement: () => scrollRef.current,
@@ -106,17 +106,13 @@ function VirtualResultGrid({ result }: VirtualResultGridProps) {
   return (
     <div className="flex h-full flex-col overflow-hidden">
       {result.truncated && (
-        <div
-          role="status"
-          className="shrink-0 border-b border-border bg-muted/50 px-3 py-1.5 text-xs text-muted-foreground"
-        >
+        <output className="block shrink-0 border-b border-border bg-muted/50 px-3 py-1.5 text-xs text-muted-foreground">
           Showing the first 1000 rows
-        </div>
+        </output>
       )}
-      <div
+      <section
         ref={scrollRef}
         className="flex-1 overflow-auto"
-        role="region"
         aria-label="Query results"
       >
         <Table className="font-mono text-xs">
@@ -173,7 +169,7 @@ function VirtualResultGrid({ result }: VirtualResultGridProps) {
             )}
           </TableBody>
         </Table>
-      </div>
+      </section>
     </div>
   );
 }
@@ -240,28 +236,26 @@ export function ResultPane({
 
     case "affected":
       return (
-        <section
+        <output
           aria-label="Result area"
-          role="status"
           className="flex h-full items-center justify-center p-6 text-sm text-muted-foreground"
         >
           {queryState.affectedRows === 1
             ? "1 row affected"
             : `${queryState.affectedRows} rows affected`}{" "}
           · {queryState.elapsedMs} ms
-        </section>
+        </output>
       );
 
     case "cancelled":
       return (
-        <section
+        <output
           aria-label="Result area"
-          role="status"
           className="flex h-full items-center justify-center gap-2 p-6 text-sm text-muted-foreground"
         >
           <Ban className="size-4 text-muted-foreground/80" aria-hidden="true" />
           <span>Query cancelled · {queryState.elapsedMs} ms</span>
-        </section>
+        </output>
       );
 
     case "error":
@@ -282,8 +276,8 @@ export function ResultPane({
       );
 
     default: {
-      const _exhaustive: never = queryState;
-      return _exhaustive;
+      const exhaustive: never = queryState;
+      return exhaustive;
     }
   }
 }

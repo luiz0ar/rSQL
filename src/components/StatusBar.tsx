@@ -43,8 +43,8 @@ export function StatusBar({ isConnected, queryState }: StatusBarProps) {
           : "Query failed";
       break;
     default: {
-      const _exhaustive: never = queryState;
-      return _exhaustive;
+      const exhaustive: never = queryState;
+      return exhaustive;
     }
   }
 

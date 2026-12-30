@@ -41,6 +41,10 @@ if (Get-Command cargo-deny -ErrorAction SilentlyContinue) {
 }
 
 if (Test-Path 'package.json') {
+  Write-Host '==> pnpm lint'
+  pnpm lint
+  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
   Write-Host '==> pnpm test'
   pnpm test
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

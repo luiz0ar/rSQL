@@ -155,12 +155,27 @@ impl PostgresSession {
         }
 
         if truncated {
-            let cancel = self.cancel_payload();
-            if let Err(err) = cancel.send_cancel().await {
-                warn!(error = %err, "failed to cancel truncated PostgreSQL stream");
+            // First drain a small window of already-in-flight messages so queries that are
+            // already finishing (e.g. `LIMIT 1001` in `preview_table` or ~1500-row tables)
+            // complete cleanly without sending an out-of-band `CancelRequest` that could
+            // arrive late and cancel the next query on this session.
+            const FAST_DRAIN_LIMIT: usize = 512;
+            let mut finished = false;
+            for _ in 0..FAST_DRAIN_LIMIT {
+                if !matches!(stream.try_next().await, Ok(Some(_))) {
+                    finished = true;
+                    break;
+                }
             }
-            // Drain remaining buffered messages from the stream until ReadyForQuery/cancel error.
-            while let Ok(Some(_)) = stream.try_next().await {}
+
+            if !finished {
+                let cancel = self.cancel_payload();
+                if let Err(err) = cancel.send_cancel().await {
+                    warn!(error = %err, "failed to cancel truncated PostgreSQL stream");
+                }
+                // Drain remaining buffered messages from the stream until ReadyForQuery/cancel error.
+                while let Ok(Some(_)) = stream.try_next().await {}
+            }
         }
 
         if self.cancel_requested.swap(false, Ordering::SeqCst) {

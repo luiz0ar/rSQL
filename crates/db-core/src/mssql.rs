@@ -4,11 +4,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, NaiveTime};
 use futures_util::TryStreamExt;
 use rust_decimal::Decimal;
 use secrecy::ExposeSecret;
 use tiberius::{AuthMethod, Client, ColumnData, Config, EncryptionLevel, QueryItem, Row};
+use time::format_description::well_known::Rfc3339;
+use time::{Date, OffsetDateTime, PrimitiveDateTime, Time};
 use tokio::net::TcpStream;
 use tokio::sync::Notify;
 use tokio_util::compat::{Compat, TokioAsyncWriteCompatExt};
@@ -488,48 +489,50 @@ fn column_data_to_cell(data: ColumnData<'_>) -> Option<String> {
         ColumnData::Xml(v) => v.map(|xml| xml.into_owned().into_string()),
         ColumnData::DateTime(v) => v
             .and_then(|dt| {
-                <NaiveDateTime as tiberius::FromSql>::from_sql(&ColumnData::DateTime(Some(dt)))
+                <PrimitiveDateTime as tiberius::FromSql>::from_sql(&ColumnData::DateTime(Some(dt)))
                     .ok()
                     .flatten()
             })
-            .map(|dt| dt.format("%Y-%m-%d %H:%M:%S%.f").to_string()),
+            .map(|dt| dt.to_string()),
         ColumnData::SmallDateTime(v) => v
             .and_then(|dt| {
-                <NaiveDateTime as tiberius::FromSql>::from_sql(&ColumnData::SmallDateTime(Some(dt)))
-                    .ok()
-                    .flatten()
-            })
-            .map(|dt| dt.format("%Y-%m-%d %H:%M:%S").to_string()),
-        ColumnData::DateTime2(v) => v
-            .and_then(|dt| {
-                <NaiveDateTime as tiberius::FromSql>::from_sql(&ColumnData::DateTime2(Some(dt)))
-                    .ok()
-                    .flatten()
-            })
-            .map(|dt| dt.format("%Y-%m-%d %H:%M:%S%.f").to_string()),
-        ColumnData::Date(v) => v
-            .and_then(|d| {
-                <NaiveDate as tiberius::FromSql>::from_sql(&ColumnData::Date(Some(d)))
-                    .ok()
-                    .flatten()
-            })
-            .map(|d| d.format("%Y-%m-%d").to_string()),
-        ColumnData::Time(v) => v
-            .and_then(|t| {
-                <NaiveTime as tiberius::FromSql>::from_sql(&ColumnData::Time(Some(t)))
-                    .ok()
-                    .flatten()
-            })
-            .map(|t| t.format("%H:%M:%S%.f").to_string()),
-        ColumnData::DateTimeOffset(v) => v
-            .and_then(|dto| {
-                <DateTime<FixedOffset> as tiberius::FromSql>::from_sql(&ColumnData::DateTimeOffset(
-                    Some(dto),
+                <PrimitiveDateTime as tiberius::FromSql>::from_sql(&ColumnData::SmallDateTime(
+                    Some(dt),
                 ))
                 .ok()
                 .flatten()
             })
-            .map(|dto| dto.to_rfc3339()),
+            .map(|dt| dt.to_string()),
+        ColumnData::DateTime2(v) => v
+            .and_then(|dt| {
+                <PrimitiveDateTime as tiberius::FromSql>::from_sql(&ColumnData::DateTime2(Some(dt)))
+                    .ok()
+                    .flatten()
+            })
+            .map(|dt| dt.to_string()),
+        ColumnData::Date(v) => v
+            .and_then(|d| {
+                <Date as tiberius::FromSql>::from_sql(&ColumnData::Date(Some(d)))
+                    .ok()
+                    .flatten()
+            })
+            .map(|d| d.to_string()),
+        ColumnData::Time(v) => v
+            .and_then(|t| {
+                <Time as tiberius::FromSql>::from_sql(&ColumnData::Time(Some(t)))
+                    .ok()
+                    .flatten()
+            })
+            .map(|t| t.to_string()),
+        ColumnData::DateTimeOffset(v) => v
+            .and_then(|dto| {
+                <OffsetDateTime as tiberius::FromSql>::from_sql(&ColumnData::DateTimeOffset(Some(
+                    dto,
+                )))
+                .ok()
+                .flatten()
+            })
+            .map(|dto| dto.format(&Rfc3339).unwrap_or_else(|_| dto.to_string())),
     }
 }
 

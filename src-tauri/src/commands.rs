@@ -1,4 +1,4 @@
-use db_core::{AppError, DbError, QueryResult, Session};
+use db_core::{AppError, DbError, QueryResult, Session, TableDetails, TableSummary};
 use secrecy::SecretString;
 use tauri::State;
 use tracing::info;
@@ -213,4 +213,79 @@ pub async fn cancel(state: State<'_, AppState>) -> Result<(), AppError> {
         )));
     };
     handle.cancel().await.map_err(|err| AppError::from(&err))
+}
+
+/// Lists all databases visible to the active session.
+#[tauri::command]
+pub async fn list_databases(state: State<'_, AppState>) -> Result<Vec<String>, AppError> {
+    let mut guard = state.active_session.lock().await;
+    let Some(session) = guard.as_mut() else {
+        return Err(AppError {
+            code: None,
+            message: "no active connection".to_owned(),
+        });
+    };
+    session
+        .list_databases()
+        .await
+        .map_err(|err| AppError::from(&err))
+}
+
+/// Lists all tables and views in `database`.
+#[tauri::command]
+pub async fn list_tables(
+    database: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<TableSummary>, AppError> {
+    let mut guard = state.active_session.lock().await;
+    let Some(session) = guard.as_mut() else {
+        return Err(AppError {
+            code: None,
+            message: "no active connection".to_owned(),
+        });
+    };
+    session
+        .list_tables(&database)
+        .await
+        .map_err(|err| AppError::from(&err))
+}
+
+/// Describes columns and indexes for `database.table`.
+#[tauri::command]
+pub async fn describe_table(
+    database: String,
+    table: String,
+    state: State<'_, AppState>,
+) -> Result<TableDetails, AppError> {
+    let mut guard = state.active_session.lock().await;
+    let Some(session) = guard.as_mut() else {
+        return Err(AppError {
+            code: None,
+            message: "no active connection".to_owned(),
+        });
+    };
+    session
+        .describe_table(&database, &table)
+        .await
+        .map_err(|err| AppError::from(&err))
+}
+
+/// Previews up to 1000 rows of `database.table`.
+#[tauri::command]
+pub async fn preview_table(
+    database: String,
+    table: String,
+    state: State<'_, AppState>,
+) -> Result<QueryResult, AppError> {
+    let mut guard = state.active_session.lock().await;
+    let Some(session) = guard.as_mut() else {
+        return Err(AppError {
+            code: None,
+            message: "no active connection".to_owned(),
+        });
+    };
+    session
+        .preview_table(&database, &table)
+        .await
+        .map_err(|err| AppError::from(&err))
 }

@@ -37,6 +37,10 @@ pub fn run() {
             commands::connect,
             commands::execute,
             commands::cancel,
+            commands::list_databases,
+            commands::list_tables,
+            commands::describe_table,
+            commands::preview_table,
         ])
         .run(tauri::generate_context!());
 

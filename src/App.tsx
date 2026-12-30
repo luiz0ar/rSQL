@@ -31,10 +31,27 @@ export function App() {
     connectAndSave,
     selectConnection,
     runQuery,
+    cancelRunningQuery,
   } = useWorkspace();
+
+  const isRunning = queryState.status === "running";
+  const isCancelling =
+    queryState.status === "running" && queryState.cancelling;
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        // Open dialogs and menus take priority over cancelling a running query (SPEC §3.3).
+        const hasOpenOverlay =
+          dialogOpen ||
+          Boolean(document.querySelector('[role="dialog"], [role="menu"]'));
+        if (!hasOpenOverlay && !event.defaultPrevented && isRunning && !isCancelling) {
+          event.preventDefault();
+          void cancelRunningQuery();
+        }
+        return;
+      }
+
       if (event.ctrlKey && !event.shiftKey && !event.altKey) {
         if (event.key.toLowerCase() === "n") {
           event.preventDefault();
@@ -44,7 +61,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [openNewConnection]);
+  }, [cancelRunningQuery, dialogOpen, isCancelling, isRunning, openNewConnection]);
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-background text-foreground">
@@ -52,10 +69,12 @@ export function App() {
         connections={connections}
         activeConnection={activeConnection}
         isSwitchingConnection={isSwitchingConnection}
-        isRunning={queryState.status === "running"}
+        isRunning={isRunning}
+        isCancelling={isCancelling}
         onSelectConnection={(id) => void selectConnection(id)}
         onOpenNewConnection={openNewConnection}
         onRun={() => void runQuery()}
+        onCancel={() => void cancelRunningQuery()}
       />
 
       <main className="min-h-0 flex-1">

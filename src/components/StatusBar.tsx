@@ -20,7 +20,7 @@ export function StatusBar({ isConnected, queryState }: StatusBarProps) {
     case "idle":
       break;
     case "running":
-      text = "Running query...";
+      text = queryState.cancelling ? "Cancelling query..." : "Running query...";
       break;
     case "rows": {
       const { result } = queryState;
@@ -32,6 +32,9 @@ export function StatusBar({ isConnected, queryState }: StatusBarProps) {
     }
     case "affected":
       text = `${formatAffectedCount(queryState.affectedRows)} · ${queryState.elapsedMs} ms`;
+      break;
+    case "cancelled":
+      text = `Cancelled · ${queryState.elapsedMs} ms`;
       break;
     case "error":
       text =

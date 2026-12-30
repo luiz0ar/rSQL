@@ -33,7 +33,8 @@ export type SaveConnectionInput = {
 
 export type QueryState =
   | { status: "idle" }
-  | { status: "running" }
+  | { status: "running"; startedAt: number; cancelling: boolean }
   | { status: "rows"; result: QueryResult }
   | { status: "affected"; affectedRows: number; elapsedMs: number }
+  | { status: "cancelled"; elapsedMs: number }
   | { status: "error"; error: AppError };

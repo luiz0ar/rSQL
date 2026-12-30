@@ -1,4 +1,4 @@
-import { ChevronDown, Loader2, Play, Plus } from "lucide-react";
+import { ChevronDown, Loader2, Play, Plus, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -14,9 +14,11 @@ type TopBarProps = {
   activeConnection: ConnectionSummary | null;
   isSwitchingConnection: boolean;
   isRunning: boolean;
+  isCancelling: boolean;
   onSelectConnection: (id: string) => void;
   onOpenNewConnection: () => void;
   onRun: () => void;
+  onCancel: () => void;
 };
 
 export function TopBar({
@@ -24,9 +26,11 @@ export function TopBar({
   activeConnection,
   isSwitchingConnection,
   isRunning,
+  isCancelling,
   onSelectConnection,
   onOpenNewConnection,
   onRun,
+  onCancel,
 }: TopBarProps) {
   return (
     <header className="flex h-12 shrink-0 items-center justify-between border-b border-border bg-background px-3">
@@ -37,7 +41,7 @@ export function TopBar({
               variant="ghost"
               size="sm"
               className="gap-2 font-normal"
-              disabled={isSwitchingConnection}
+              disabled={isSwitchingConnection || isRunning}
               aria-label="Select connection"
             />
           }
@@ -92,19 +96,32 @@ export function TopBar({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <Button
-        size="sm"
-        onClick={onRun}
-        disabled={!activeConnection || isRunning || isSwitchingConnection}
-        className="gap-1.5 px-4"
-      >
-        {isRunning ? (
-          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-        ) : (
+      {isRunning ? (
+        <Button
+          size="sm"
+          variant="destructive"
+          onClick={onCancel}
+          disabled={isCancelling}
+          className="gap-1.5 px-4"
+        >
+          {isCancelling ? (
+            <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+          ) : (
+            <Square className="size-3 fill-current" aria-hidden="true" />
+          )}
+          {isCancelling ? "Cancelling..." : "Cancel"}
+        </Button>
+      ) : (
+        <Button
+          size="sm"
+          onClick={onRun}
+          disabled={!activeConnection || isSwitchingConnection}
+          className="gap-1.5 px-4"
+        >
           <Play className="size-3.5" aria-hidden="true" />
-        )}
-        {isRunning ? "Running..." : "Run"}
-      </Button>
+          Run
+        </Button>
+      )}
     </header>
   );
 }

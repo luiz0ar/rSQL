@@ -1,6 +1,6 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { AlertCircle, Database, Loader2 } from "lucide-react";
+import { AlertCircle, Ban, Database, Loader2 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,6 +20,52 @@ type ResultPaneProps = {
   queryState: QueryState;
   onOpenNewConnection: () => void;
 };
+
+type RunningNoticeProps = {
+  startedAt: number;
+  cancelling: boolean;
+};
+
+function RunningNotice({ startedAt, cancelling }: RunningNoticeProps) {
+  const [elapsedMs, setElapsedMs] = useState(() =>
+    Math.max(0, Date.now() - startedAt)
+  );
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setElapsedMs(Math.max(0, Date.now() - startedAt));
+    }, 200);
+    return () => window.clearInterval(id);
+  }, [startedAt]);
+
+  const seconds = (elapsedMs / 1000).toFixed(1);
+
+  return (
+    <section
+      aria-label="Result area"
+      role="status"
+      className="flex h-full flex-col items-center justify-center gap-2 p-6 text-xs text-muted-foreground"
+    >
+      <div className="flex items-center gap-2">
+        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+        <span>
+          {cancelling
+            ? "Cancelling query..."
+            : `Executing query... ${seconds} s`}
+        </span>
+      </div>
+      {!cancelling && (
+        <p className="text-[11px] text-muted-foreground/80">
+          Press{" "}
+          <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px]">
+            Esc
+          </kbd>{" "}
+          to cancel
+        </p>
+      )}
+    </section>
+  );
+}
 
 type VirtualResultGridProps = {
   result: QueryResult;
@@ -183,14 +229,10 @@ export function ResultPane({
 
     case "running":
       return (
-        <section
-          aria-label="Result area"
-          role="status"
-          className="flex h-full items-center justify-center gap-2 p-6 text-xs text-muted-foreground"
-        >
-          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-          <span>Executing query...</span>
-        </section>
+        <RunningNotice
+          startedAt={queryState.startedAt}
+          cancelling={queryState.cancelling}
+        />
       );
 
     case "rows":
@@ -207,6 +249,18 @@ export function ResultPane({
             ? "1 row affected"
             : `${queryState.affectedRows} rows affected`}{" "}
           · {queryState.elapsedMs} ms
+        </section>
+      );
+
+    case "cancelled":
+      return (
+        <section
+          aria-label="Result area"
+          role="status"
+          className="flex h-full items-center justify-center gap-2 p-6 text-sm text-muted-foreground"
+        >
+          <Ban className="size-4 text-muted-foreground/80" aria-hidden="true" />
+          <span>Query cancelled · {queryState.elapsedMs} ms</span>
         </section>
       );
 

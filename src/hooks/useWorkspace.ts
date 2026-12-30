@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
+  cancelQuery,
   connect,
   executeQuery,
   listConnections,
@@ -28,6 +29,9 @@ export function useWorkspace() {
   const [testSucceeded, setTestSucceeded] = useState(false);
   const [isSwitchingConnection, setIsSwitchingConnection] = useState(false);
   const [connectionError, setConnectionError] = useState<AppError | null>(null);
+
+  const isRunningRef = useRef(false);
+  const cancelRequestedRef = useRef(false);
 
   const activeConnection =
     connections.find((c) => c.id === activeConnectionId) ?? null;
@@ -81,7 +85,9 @@ export function useWorkspace() {
 
   const selectConnection = useCallback(
     async (id: string) => {
-      if (id === activeConnectionId || isSwitchingConnection) return;
+      if (id === activeConnectionId || isSwitchingConnection || isRunningRef.current) {
+        return;
+      }
       setIsSwitchingConnection(true);
       try {
         await connect(id);
@@ -102,13 +108,18 @@ export function useWorkspace() {
 
   const runQuery = useCallback(
     async (sqlOverride?: string) => {
+      if (isRunningRef.current) return;
+
       if (!activeConnectionId) {
         openNewConnection();
         return;
       }
 
       const statement = sqlOverride ?? sql;
-      setQueryState({ status: "running" });
+      const startedAt = Date.now();
+      isRunningRef.current = true;
+      cancelRequestedRef.current = false;
+      setQueryState({ status: "running", startedAt, cancelling: false });
 
       try {
         const result = await executeQuery(statement);
@@ -122,11 +133,45 @@ export function useWorkspace() {
           });
         }
       } catch (err) {
-        setQueryState({ status: "error", error: normalizeAppError(err) });
+        const appErr = normalizeAppError(err);
+        if (
+          cancelRequestedRef.current ||
+          appErr.message.toLowerCase() === "query cancelled"
+        ) {
+          setQueryState({
+            status: "cancelled",
+            elapsedMs: Math.max(0, Date.now() - startedAt),
+          });
+          toast.info("Query cancelled");
+        } else {
+          setQueryState({ status: "error", error: appErr });
+        }
+      } finally {
+        isRunningRef.current = false;
+        cancelRequestedRef.current = false;
       }
     },
     [activeConnectionId, openNewConnection, sql]
   );
+
+  const cancelRunningQuery = useCallback(async () => {
+    if (!isRunningRef.current || cancelRequestedRef.current) return;
+
+    cancelRequestedRef.current = true;
+    setQueryState((prev) =>
+      prev.status === "running" ? { ...prev, cancelling: true } : prev
+    );
+
+    try {
+      await cancelQuery();
+    } catch (err) {
+      cancelRequestedRef.current = false;
+      setQueryState((prev) =>
+        prev.status === "running" ? { ...prev, cancelling: false } : prev
+      );
+      toast.error(normalizeAppError(err).message);
+    }
+  }, []);
 
   return {
     connections,
@@ -146,5 +191,6 @@ export function useWorkspace() {
     connectAndSave,
     selectConnection,
     runQuery,
+    cancelRunningQuery,
   };
 }

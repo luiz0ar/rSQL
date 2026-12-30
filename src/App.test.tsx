@@ -13,6 +13,10 @@ const mockSaveConnection = vi.fn();
 const mockUpdateConnection = vi.fn();
 const mockDeleteConnection = vi.fn();
 const mockTestConnection = vi.fn();
+const mockListDatabases = vi.fn();
+const mockListTables = vi.fn();
+const mockDescribeTable = vi.fn();
+const mockPreviewTable = vi.fn();
 
 vi.mock("@/lib/tauri", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/tauri")>();
@@ -26,6 +30,10 @@ vi.mock("@/lib/tauri", async (importOriginal) => {
     updateConnection: (...args: unknown[]) => mockUpdateConnection(...args),
     deleteConnection: (...args: unknown[]) => mockDeleteConnection(...args),
     testConnection: (...args: unknown[]) => mockTestConnection(...args),
+    listDatabases: (...args: unknown[]) => mockListDatabases(...args),
+    listTables: (...args: unknown[]) => mockListTables(...args),
+    describeTable: (...args: unknown[]) => mockDescribeTable(...args),
+    previewTable: (...args: unknown[]) => mockPreviewTable(...args),
   };
 });
 
@@ -86,6 +94,33 @@ describe("App shortcuts, palette, theme & Esc priority", () => {
     document.documentElement.classList.remove("dark");
     mockListConnections.mockResolvedValue([savedConn]);
     mockConnect.mockResolvedValue(undefined);
+    mockListDatabases.mockResolvedValue(["rsql_test", "information_schema"]);
+    mockListTables.mockResolvedValue([
+      { name: "users", tableType: "BASE TABLE", estimatedRows: 3 },
+      { name: "big_table", tableType: "BASE TABLE", estimatedRows: 1500 },
+    ]);
+    mockPreviewTable.mockResolvedValue({
+      columns: ["id", "name"],
+      rows: [["1", "Ana"]],
+      affectedRows: 0,
+      elapsedMs: 4,
+      truncated: false,
+    });
+    mockDescribeTable.mockResolvedValue({
+      database: "rsql_test",
+      table: "users",
+      columns: [
+        {
+          name: "id",
+          dataType: "int",
+          nullable: false,
+          key: "PRI",
+          defaultValue: null,
+          extra: "auto_increment",
+        },
+      ],
+      indexes: [{ name: "PRIMARY", unique: true, columns: ["id"] }],
+    });
   });
 
   it("cancels a running SELECT SLEEP(30) with Esc and preserves editor SQL", async () => {
@@ -235,6 +270,57 @@ describe("App shortcuts, palette, theme & Esc priority", () => {
     });
     await waitFor(() => {
       expect(screen.getByRole("button", { name: /^run$/i })).toBeEnabled();
+    });
+  });
+
+  it("opens multiple tables simultaneously from sidebar, opens free query tab with Ctrl+T, closes with Ctrl+W, and toggles sidebar with Ctrl+B", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await connectSaved(user);
+
+    // Sidebar loads tables for rsql_test
+    const usersBtn = await screen.findByRole("button", { name: /users/i });
+    const bigTableBtn = await screen.findByRole("button", {
+      name: /big_table/i,
+    });
+
+    // Open two tables simultaneously
+    await user.click(usersBtn);
+    const tabsNav = screen.getByRole("navigation", { name: /open tabs/i });
+    const usersTab = await screen.findByRole("button", { name: "users" });
+    expect(tabsNav).toContainElement(usersTab);
+    expect(usersTab).toHaveAttribute("aria-current", "page");
+
+    await user.click(bigTableBtn);
+    const bigTableTab = await screen.findByRole("button", {
+      name: "big_table",
+    });
+    expect(tabsNav).toContainElement(bigTableTab);
+    expect(bigTableTab).toHaveAttribute("aria-current", "page");
+    // Both table tabs remain open simultaneously
+    expect(screen.getByRole("button", { name: "users" })).toBeInTheDocument();
+
+    // Ctrl+T opens a free Query tab
+    await user.keyboard("{Control>}t{/Control}");
+    expect(await screen.findByRole("button", { name: "Query 2" })).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
+
+    // Ctrl+W closes the active Query 2 tab
+    await user.keyboard("{Control>}w{/Control}");
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("button", { name: "Query 2" })
+      ).not.toBeInTheDocument();
+    });
+
+    // Ctrl+B hides the sidebar
+    await user.keyboard("{Control>}b{/Control}");
+    await waitFor(() => {
+      expect(
+        screen.queryByLabelText("Database explorer")
+      ).not.toBeInTheDocument();
     });
   });
 });

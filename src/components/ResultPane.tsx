@@ -14,6 +14,12 @@ import {
 import type { QueryResult, QueryState } from "@/types/db";
 
 const ROW_HEIGHT_PX = 32;
+const MIN_COLUMN_WIDTH_PX = 64;
+const DEFAULT_COLUMN_WIDTH_PX = 160;
+
+function getDefaultColumnWidth(name: string): number {
+  return Math.min(260, Math.max(110, name.length * 9 + 40));
+}
 
 type ResultPaneProps = {
   isConnected: boolean;
@@ -72,6 +78,54 @@ type VirtualResultGridProps = {
 
 function VirtualResultGrid({ result }: VirtualResultGridProps) {
   const scrollRef = useRef<HTMLElement | null>(null);
+  const [columnWidths, setColumnWidths] = useState<Record<string, number>>({});
+
+  const getColumnWidth = (column: string, colIdx: number): number => {
+    const key = `${colIdx}:${column}`;
+    return columnWidths[key] ?? getDefaultColumnWidth(column);
+  };
+
+  const startResize = (
+    event: React.PointerEvent<HTMLDivElement>,
+    column: string,
+    colIdx: number
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const key = `${colIdx}:${column}`;
+    const startX = event.clientX;
+    const startWidth = getColumnWidth(column, colIdx);
+
+    const onPointerMove = (moveEvent: PointerEvent) => {
+      const nextWidth = Math.max(
+        MIN_COLUMN_WIDTH_PX,
+        Math.round(startWidth + (moveEvent.clientX - startX))
+      );
+      setColumnWidths((prev) => ({ ...prev, [key]: nextWidth }));
+    };
+
+    const onPointerUp = () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+    };
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+  };
+
+  const resetColumnWidth = (column: string, colIdx: number) => {
+    const key = `${colIdx}:${column}`;
+    setColumnWidths((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
+
+  const totalTableWidth = result.columns.reduce(
+    (sum, column, colIdx) => sum + getColumnWidth(column, colIdx),
+    0
+  );
 
   // oxlint-disable-next-line react/incompatible-library
   const virtualizer = useVirtualizer({
@@ -115,15 +169,39 @@ function VirtualResultGrid({ result }: VirtualResultGridProps) {
         className="flex-1 overflow-auto"
         aria-label="Query results"
       >
-        <Table className="font-mono text-xs">
+        <Table
+          className="table-fixed font-mono text-xs"
+          style={{
+            width: `${Math.max(totalTableWidth, DEFAULT_COLUMN_WIDTH_PX)}px`,
+            minWidth: "100%",
+          }}
+        >
+          <colgroup>
+            {result.columns.map((column, colIdx) => {
+              const width = getColumnWidth(column, colIdx);
+              return (
+                <col
+                  key={`${column}-${colIdx}`}
+                  style={{ width: `${width}px` }}
+                />
+              );
+            })}
+          </colgroup>
           <TableHeader className="sticky top-0 z-10 bg-muted/90 backdrop-blur-xs">
             <TableRow>
               {result.columns.map((column, colIdx) => (
                 <TableHead
                   key={`${column}-${colIdx}`}
-                  className="h-8 whitespace-nowrap px-3 font-medium text-foreground"
+                  className="relative h-8 select-none truncate whitespace-nowrap border-r border-border/60 px-3 font-medium text-foreground last:border-r-0"
                 >
-                  {column}
+                  <span className="block truncate pr-1">{column}</span>
+                  <div
+                    aria-hidden="true"
+                    title="Drag to resize column (double-click to reset)"
+                    onPointerDown={(event) => startResize(event, column, colIdx)}
+                    onDoubleClick={() => resetColumnWidth(column, colIdx)}
+                    className="absolute top-0 right-0 h-full w-2 translate-x-1/2 cursor-col-resize transition-colors hover:bg-primary/40 active:bg-primary/60"
+                  />
                 </TableHead>
               ))}
             </TableRow>
@@ -145,7 +223,7 @@ function VirtualResultGrid({ result }: VirtualResultGridProps) {
                   {row.map((cell, cellIdx) => (
                     <TableCell
                       key={cellIdx}
-                      className="max-w-96 truncate whitespace-nowrap px-3 py-1"
+                      className="truncate whitespace-nowrap border-r border-border/60 px-3 py-1 last:border-r-0"
                     >
                       {cell === null ? (
                         <span className="italic text-muted-foreground/70">

@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
+use crate::importers::ParsedCandidate;
 use crate::storage::ConnectionStore;
 
 /// Public connection metadata persisted to JSON and sent to the frontend (never includes password).
@@ -220,6 +221,7 @@ impl ValidatedConnection {
 pub struct AppState {
     pub store: ConnectionStore,
     pub pending_session: Mutex<Option<(String, ConnectionConfig, Session)>>,
+    pub pending_import: Mutex<Vec<ParsedCandidate>>,
     pub active_connection_id: Mutex<Option<String>>,
     pub active_config: Mutex<Option<ConnectionConfig>>,
     pub active_session: Mutex<Option<Session>>,
@@ -233,6 +235,7 @@ impl AppState {
         Self {
             store,
             pending_session: Mutex::new(None),
+            pending_import: Mutex::new(Vec::new()),
             active_connection_id: Mutex::new(None),
             active_config: Mutex::new(None),
             active_session: Mutex::new(None),

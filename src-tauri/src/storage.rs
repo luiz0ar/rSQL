@@ -28,7 +28,7 @@ pub enum StorageError {
     #[error("credential store error: {0}")]
     Credential(String),
 
-    #[error("saved password was not found in the Windows Credential Manager")]
+    #[error("saved password was not found in the credential store")]
     MissingCredential,
 
     #[error("connection not found")]
@@ -205,6 +205,70 @@ impl ConnectionStore {
 
         debug!(connection_id = %saved_id, "persisted connection metadata and credential");
         Ok(())
+    }
+
+    /// Saves a batch of imported connections atomically to JSON and writes any provided
+    /// non-empty passwords to [`SecretStore`].
+    ///
+    /// Connections with `password: None` have no credential entry written (so connecting to
+    /// them later triggers [`StorageError::MissingCredential`] and prompts the user).
+    /// Rolls back all newly written credentials if writing `connections.json` fails.
+    ///
+    /// # Errors
+    /// Returns [`StorageError`] if credential storage or atomic JSON persistence fails.
+    pub fn save_batch(
+        &self,
+        items: Vec<(ConnectionSummary, Option<SecretString>)>,
+    ) -> Result<usize, StorageError> {
+        if items.is_empty() {
+            return Ok(0);
+        }
+
+        let mut connections = self.load_all()?;
+        let mut written_secret_ids: Vec<String> = Vec::new();
+
+        for (summary, password) in &items {
+            if let Some(secret) = password {
+                if let Err(err) = self.secrets.set_password(&summary.id, secret) {
+                    for rollback_id in &written_secret_ids {
+                        if let Err(rollback_err) = self.secrets.delete_password(rollback_id) {
+                            warn!(
+                                connection_id = %rollback_id,
+                                error = %rollback_err,
+                                "failed to roll back imported credential after secret store error"
+                            );
+                        }
+                    }
+                    return Err(err);
+                }
+                written_secret_ids.push(summary.id.clone());
+            }
+        }
+
+        let imported_count = items.len();
+        for (summary, _) in items {
+            connections.push(summary);
+        }
+
+        if let Err(err) = write_connections_atomic(&self.file_path, &connections) {
+            for rollback_id in &written_secret_ids {
+                if let Err(rollback_err) = self.secrets.delete_password(rollback_id) {
+                    warn!(
+                        connection_id = %rollback_id,
+                        error = %rollback_err,
+                        "failed to roll back imported credential after JSON write error"
+                    );
+                }
+            }
+            return Err(err);
+        }
+
+        debug!(
+            imported_count,
+            with_password = written_secret_ids.len(),
+            "persisted imported connection batch"
+        );
+        Ok(imported_count)
     }
 
     /// Updates an existing connection's metadata and optionally replaces its stored password.
@@ -625,6 +689,48 @@ mod tests {
         assert!(!secrets.contains("conn-1"));
         assert!(!secrets.contains("conn-2"));
         assert_eq!(store.load_all()?, Vec::<ConnectionSummary>::new());
+        Ok(())
+    }
+
+    #[test]
+    fn saves_imported_batch_with_optional_passwords_and_rolls_back_on_error()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let dir = TempDir::new()?;
+        let path = dir.path().join("connections.json");
+        let secrets = Arc::new(InMemorySecretStore::default());
+        let store =
+            ConnectionStore::new(path.clone(), Arc::clone(&secrets) as Arc<dyn SecretStore>);
+
+        let with_pw = sample_summary("imp-with-pw");
+        let mut without_pw = sample_summary("imp-no-pw");
+        without_pw.name = "No Password Server".to_owned();
+
+        let count = store.save_batch(vec![
+            (with_pw, Some(SecretString::from("imported_secret_123"))),
+            (without_pw, None),
+        ])?;
+        assert_eq!(count, 2);
+        assert!(secrets.contains("imp-with-pw"));
+        assert!(!secrets.contains("imp-no-pw"));
+
+        let raw_json = fs::read_to_string(&path)?;
+        assert!(!raw_json.contains("imported_secret_123"));
+
+        assert!(matches!(
+            store.load_config("imp-no-pw"),
+            Err(StorageError::MissingCredential)
+        ));
+
+        let invalid_target = dir.path().join("dir_not_file");
+        fs::create_dir(&invalid_target)?;
+        let failing_store =
+            ConnectionStore::new(invalid_target, Arc::clone(&secrets) as Arc<dyn SecretStore>);
+        let res = failing_store.save_batch(vec![(
+            sample_summary("imp-rollback"),
+            Some(SecretString::from("must_rollback")),
+        )]);
+        assert!(res.is_err());
+        assert!(!secrets.contains("imp-rollback"));
         Ok(())
     }
 

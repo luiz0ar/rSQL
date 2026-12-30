@@ -1,8 +1,13 @@
+use std::collections::HashSet;
+
 use db_core::{AppError, DbError, QueryResult, Session, TableDetails, TableSummary};
 use secrecy::SecretString;
 use tauri::State;
 use tracing::info;
 
+use crate::importers::{
+    ImportCommitResult, ImportPreviewResponse, ImportSource, parse_import_content,
+};
 use crate::state::{
     AppState, ConnectionSummary, SaveConnectionInput, TestConnectionInput, UpdateConnectionInput,
     ValidatedConnection,
@@ -167,8 +172,85 @@ pub async fn clear_all_data(state: State<'_, AppState>) -> Result<(), AppError> 
     *state.active_session.lock().await = None;
     *state.metadata_session.lock().await = None;
     *state.pending_session.lock().await = None;
+    state.pending_import.lock().await.clear();
 
     info!("cleared all local connection metadata, credentials, and active sessions");
+    Ok(())
+}
+
+/// Parses third-party connection settings, enforces fail-fast engine validation, stores
+/// parsed candidates (including any inline passwords) in Rust memory, and returns only
+/// sanitized preview metadata (never passwords) to the frontend.
+#[tauri::command]
+pub async fn preview_import_connections(
+    content: String,
+    source: Option<ImportSource>,
+    state: State<'_, AppState>,
+) -> Result<ImportPreviewResponse, AppError> {
+    let source_hint = source.unwrap_or_default();
+    let (detected_source, candidates) =
+        parse_import_content(&content, source_hint).map_err(|err| AppError::from(&err))?;
+
+    let existing = state.store.load_all().map_err(|err| AppError::from(&err))?;
+    let previews = candidates
+        .iter()
+        .map(|candidate| candidate.to_preview(&existing))
+        .collect();
+
+    *state.pending_import.lock().await = candidates;
+    info!(?detected_source, "parsed third-party import preview");
+    Ok(ImportPreviewResponse {
+        detected_source,
+        candidates: previews,
+    })
+}
+
+/// Persists the user-selected candidates from the most recent `preview_import_connections`
+/// call and clears the temporary in-memory import buffer.
+#[tauri::command]
+pub async fn commit_import_connections(
+    selected_ids: Vec<String>,
+    state: State<'_, AppState>,
+) -> Result<ImportCommitResult, AppError> {
+    let selected_set: HashSet<String> = selected_ids.into_iter().collect();
+    if selected_set.is_empty() {
+        return Ok(ImportCommitResult {
+            imported_count: 0,
+            needing_password_count: 0,
+        });
+    }
+
+    let pending = {
+        let mut guard = state.pending_import.lock().await;
+        std::mem::take(&mut *guard)
+    };
+
+    let items: Vec<_> = pending
+        .into_iter()
+        .filter(|candidate| selected_set.contains(&candidate.temp_id))
+        .map(crate::importers::ParsedCandidate::into_persisted)
+        .collect();
+
+    let needing_password_count = items.iter().filter(|(_, pw)| pw.is_none()).count();
+    let imported_count = state
+        .store
+        .save_batch(items)
+        .map_err(|err| AppError::from(&err))?;
+
+    info!(
+        imported_count,
+        needing_password_count, "committed imported connections"
+    );
+    Ok(ImportCommitResult {
+        imported_count,
+        needing_password_count,
+    })
+}
+
+/// Clears any staged import candidates (including inline secrets) from Rust memory.
+#[tauri::command]
+pub async fn clear_pending_import(state: State<'_, AppState>) -> Result<(), AppError> {
+    state.pending_import.lock().await.clear();
     Ok(())
 }
 

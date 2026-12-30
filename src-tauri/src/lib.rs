@@ -1,4 +1,5 @@
 mod commands;
+mod importers;
 mod state;
 mod storage;
 
@@ -35,6 +36,9 @@ pub fn run() {
             commands::update_connection,
             commands::delete_connection,
             commands::clear_all_data,
+            commands::preview_import_connections,
+            commands::commit_import_connections,
+            commands::clear_pending_import,
             commands::connect,
             commands::execute,
             commands::cancel,

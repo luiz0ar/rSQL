@@ -12,6 +12,7 @@ const mockCancelQuery = vi.fn();
 const mockSaveConnection = vi.fn();
 const mockUpdateConnection = vi.fn();
 const mockDeleteConnection = vi.fn();
+const mockClearAllData = vi.fn();
 const mockTestConnection = vi.fn();
 const mockListDatabases = vi.fn();
 const mockListTables = vi.fn();
@@ -29,6 +30,7 @@ vi.mock("@/lib/tauri", async (importOriginal) => {
     saveConnection: (...args: unknown[]) => mockSaveConnection(...args),
     updateConnection: (...args: unknown[]) => mockUpdateConnection(...args),
     deleteConnection: (...args: unknown[]) => mockDeleteConnection(...args),
+    clearAllData: (...args: unknown[]) => mockClearAllData(...args),
     testConnection: (...args: unknown[]) => mockTestConnection(...args),
     listDatabases: (...args: unknown[]) => mockListDatabases(...args),
     listTables: (...args: unknown[]) => mockListTables(...args),
@@ -326,7 +328,7 @@ describe("App shortcuts, palette, theme & Esc priority", () => {
     });
   });
 
-  it("shows Welcome to rSQL when the last tab is closed and opens Query 2 sequentially on Ctrl+T", async () => {
+  it("shows Welcome to rSQL when the last tab is closed and reuses Query 1 on Ctrl+T", async () => {
     const user = userEvent.setup();
     render(<App />);
 
@@ -334,15 +336,48 @@ describe("App shortcuts, palette, theme & Esc priority", () => {
 
     // Close the only open tab
     await user.keyboard("{Control>}w{/Control}");
-    expect(await screen.findByText("Welcome to rSQL")).toBeInTheDocument();
+    expect(await screen.findByText("MODERN SQL IDE")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Query 1" })
     ).not.toBeInTheDocument();
 
-    // Opening a new query tab creates Query 2 (not skipping to Query 3)
+    // Opening a new query tab reuses the lowest available index (Query 1)
+    await user.keyboard("{Control>}t{/Control}");
+    expect(
+      await screen.findByRole("button", { name: "Query 1" })
+    ).toHaveAttribute("aria-current", "page");
+
+    // Opening another creates Query 2
     await user.keyboard("{Control>}t{/Control}");
     expect(
       await screen.findByRole("button", { name: "Query 2" })
     ).toHaveAttribute("aria-current", "page");
+  });
+
+  it("clears all local data via Command Palette confirmation and resets workspace", async () => {
+    const user = userEvent.setup();
+    mockClearAllData.mockResolvedValue(undefined);
+    window.localStorage.setItem("rsql.theme", "dark");
+
+    render(<App />);
+    await connectSaved(user);
+
+    // Connected without SSL shows Unencrypted status indicator
+    expect(screen.getByText("Unencrypted")).toBeInTheDocument();
+
+    // Open Command Palette and trigger Clear all local data...
+    await user.keyboard("{Control>}k{/Control}");
+    await user.click(await screen.findByText(/clear all local data/i));
+
+    const confirmDialog = await screen.findByRole("alertdialog");
+    expect(confirmDialog).toHaveTextContent(/clear all local data\?/i);
+
+    await user.click(screen.getByRole("button", { name: /clear all data/i }));
+
+    await waitFor(() => {
+      expect(mockClearAllData).toHaveBeenCalledTimes(1);
+    });
+    expect(await screen.findByText("MODERN SQL IDE")).toBeInTheDocument();
+    expect(window.localStorage.getItem("rsql.theme")).toBeNull();
   });
 });

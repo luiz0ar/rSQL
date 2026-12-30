@@ -3,6 +3,7 @@ import { Plus } from "lucide-react";
 import { CommandPalette } from "@/components/CommandPalette";
 import { ConnectionDialog } from "@/components/ConnectionDialog";
 import { ResultPane } from "@/components/ResultPane";
+import { RsqlLogo } from "@/components/RsqlLogo";
 import { SchemaSidebar } from "@/components/SchemaSidebar";
 import { ShortcutsDialog } from "@/components/ShortcutsDialog";
 import { SqlEditor, type SqlEditorHandle } from "@/components/SqlEditor";
@@ -10,6 +11,16 @@ import { StatusBar } from "@/components/StatusBar";
 import { TabBar } from "@/components/TabBar";
 import { TableTabView } from "@/components/TableTabView";
 import { TopBar } from "@/components/TopBar";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   ResizableHandle,
@@ -65,6 +76,7 @@ export function App() {
     connectAndSave,
     updateAndConnect,
     removeConnection,
+    clearAllLocalData,
     selectConnection,
     runQuery,
     cancelRunningQuery,
@@ -76,6 +88,8 @@ export function App() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [clearDataDialogOpen, setClearDataDialogOpen] = useState(false);
+  const [isClearingData, setIsClearingData] = useState(false);
   const editorRef = useRef<SqlEditorHandle | null>(null);
 
   const openTableKeys = useMemo(() => {
@@ -151,6 +165,7 @@ export function App() {
           dialogOpen ||
           paletteOpen ||
           shortcutsOpen ||
+          clearDataDialogOpen ||
           Boolean(
             document.querySelector(
               '[role="dialog"], [role="alertdialog"], [role="menu"]'
@@ -220,6 +235,7 @@ export function App() {
   }, [
     activeTabId,
     cancelRunningQuery,
+    clearDataDialogOpen,
     closeTab,
     dialogOpen,
     focusEditor,
@@ -283,9 +299,7 @@ export function App() {
             aria-label="Welcome"
             className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center"
           >
-            <h1 className="text-lg font-medium tracking-tight text-foreground">
-              Welcome to rSQL
-            </h1>
+            <RsqlLogo variant="stacked" size="lg" className="mb-1" />
             <p className="max-w-sm text-xs text-muted-foreground">
               Open a new query tab with{" "}
               <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[11px]">
@@ -364,6 +378,7 @@ export function App() {
 
       <StatusBar
         isConnected={Boolean(activeConnection)}
+        useSsl={activeConnection?.useSsl ?? null}
         queryState={activeQueryState}
       />
 
@@ -404,9 +419,53 @@ export function App() {
         onToggleTheme={toggleTheme}
         onResetSystemTheme={resetToSystemTheme}
         onOpenShortcuts={() => setShortcutsOpen(true)}
+        onRequestClearAllData={() => setClearDataDialogOpen(true)}
       />
 
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+
+      <AlertDialog
+        open={clearDataDialogOpen}
+        onOpenChange={setClearDataDialogOpen}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Clear all local data?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This permanently removes all saved connections, passwords stored
+              in Windows Credential Manager, local preferences, and open
+              workspace tabs.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              disabled={isClearingData}
+              className="hover:cursor-pointer"
+            >
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={isClearingData}
+              className="hover:cursor-pointer"
+              onClick={async () => {
+                setIsClearingData(true);
+                try {
+                  const ok = await clearAllLocalData();
+                  if (ok) {
+                    resetToSystemTheme();
+                    setClearDataDialogOpen(false);
+                  }
+                } finally {
+                  setIsClearingData(false);
+                }
+              }}
+            >
+              {isClearingData ? "Clearing..." : "Clear all data"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <Toaster theme={resolvedTheme} position="bottom-right" />
     </div>

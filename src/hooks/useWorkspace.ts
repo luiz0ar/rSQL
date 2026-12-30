@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   cancelQuery,
+  clearAllData,
   connect,
   deleteConnection,
   describeTable,
@@ -81,6 +82,23 @@ function createInitialQueryTab(
   };
 }
 
+function nextAvailableQueryIndex(tabs: WorkspaceTab[]): number {
+  const used = new Set<number>();
+  for (const tab of tabs) {
+    if (tab.kind === "query") {
+      const match = /^Query (\d+)$/.exec(tab.title);
+      if (match?.[1]) {
+        used.add(Number(match[1]));
+      }
+    }
+  }
+  let candidate = 1;
+  while (used.has(candidate)) {
+    candidate += 1;
+  }
+  return candidate;
+}
+
 function tableTabId(database: string, table: string): string {
   return `table:${database}.${table}`;
 }
@@ -101,7 +119,6 @@ export function useWorkspace() {
   );
 
   // Multi-tab workspace state
-  const nextQueryIndexRef = useRef(2);
   const [tabs, setTabs] = useState<WorkspaceTab[]>(() => [
     createInitialQueryTab(1),
   ]);
@@ -259,6 +276,21 @@ export function useWorkspace() {
     }
   }, []);
 
+  const clearResultsOnConnectionSwitch = useCallback(() => {
+    setTabs((prev) => {
+      const nextTabs: WorkspaceTab[] = prev
+        .filter((t): t is QueryTab => t.kind === "query")
+        .map((t) => ({ ...t, queryState: { status: "idle" } }));
+      setActiveTabId((prevActive) => {
+        if (prevActive && nextTabs.some((t) => t.id === prevActive)) {
+          return prevActive;
+        }
+        return nextTabs[0]?.id ?? null;
+      });
+      return nextTabs;
+    });
+  }, []);
+
   const connectAndSave = useCallback(
     async (input: SaveConnectionInput) => {
       setIsConnecting(true);
@@ -269,6 +301,9 @@ export function useWorkspace() {
         await connect(id);
         const updated = await listConnections();
         setConnections(updated);
+        if (activeConnectionId !== null && activeConnectionId !== id) {
+          clearResultsOnConnectionSwitch();
+        }
         setActiveConnectionId(id);
         setDialogOpen(false);
         setEditingConnection(null);
@@ -282,7 +317,7 @@ export function useWorkspace() {
         setIsConnecting(false);
       }
     },
-    [loadSchemaForConnection]
+    [activeConnectionId, clearResultsOnConnectionSwitch, loadSchemaForConnection]
   );
 
   const updateAndConnect = useCallback(
@@ -295,6 +330,9 @@ export function useWorkspace() {
         await connect(input.id);
         const updated = await listConnections();
         setConnections(updated);
+        if (activeConnectionId !== null && activeConnectionId !== input.id) {
+          clearResultsOnConnectionSwitch();
+        }
         setActiveConnectionId(input.id);
         setDialogOpen(false);
         setEditingConnection(null);
@@ -308,7 +346,7 @@ export function useWorkspace() {
         setIsConnecting(false);
       }
     },
-    [loadSchemaForConnection]
+    [activeConnectionId, clearResultsOnConnectionSwitch, loadSchemaForConnection]
   );
 
   const removeConnection = useCallback(
@@ -326,6 +364,8 @@ export function useWorkspace() {
           setSelectedDatabase(null);
           setTables([]);
           setSchemaError(null);
+          setTabs([]);
+          setActiveTabId(null);
         }
         setDialogOpen(false);
         setEditingConnection(null);
@@ -341,6 +381,33 @@ export function useWorkspace() {
     [activeConnectionId, connections]
   );
 
+  const clearAllLocalData = useCallback(async () => {
+    if (isRunningRef.current) return false;
+    try {
+      await clearAllData();
+      setConnections([]);
+      setActiveConnectionId(null);
+      setDatabases([]);
+      setSelectedDatabase(null);
+      setTables([]);
+      setSchemaError(null);
+      setTabs([]);
+      setActiveTabId(null);
+      setDialogOpen(false);
+      setEditingConnection(null);
+      try {
+        window.localStorage.clear();
+      } catch {
+        // Ignore storage errors in restricted contexts.
+      }
+      toast.info("All local data cleared");
+      return true;
+    } catch (err) {
+      toast.error(normalizeAppError(err).message);
+      return false;
+    }
+  }, []);
+
   const selectConnection = useCallback(
     async (id: string) => {
       if (
@@ -354,6 +421,9 @@ export function useWorkspace() {
       const chosen = connections.find((c) => c.id === id) ?? null;
       try {
         await connect(id);
+        if (activeConnectionId !== null) {
+          clearResultsOnConnectionSwitch();
+        }
         setActiveConnectionId(id);
         if (chosen) {
           toast.success(`Connected to ${chosen.name}`);
@@ -381,6 +451,7 @@ export function useWorkspace() {
     },
     [
       activeConnectionId,
+      clearResultsOnConnectionSwitch,
       connections,
       isSwitchingConnection,
       loadSchemaForConnection,
@@ -396,14 +467,16 @@ export function useWorkspace() {
     []
   );
 
-  const openQueryTab = useCallback((initialSql = "") => {
-    const index = nextQueryIndexRef.current;
-    nextQueryIndexRef.current += 1;
-    const newTab = createInitialQueryTab(index, initialSql);
-    setTabs((prev) => [...prev, newTab]);
-    setActiveTabId(newTab.id);
-    return newTab.id;
-  }, []);
+  const openQueryTab = useCallback(
+    (initialSql = "") => {
+      const index = nextAvailableQueryIndex(tabs);
+      const newTab = createInitialQueryTab(index, initialSql);
+      setTabs((prev) => [...prev, newTab]);
+      setActiveTabId(newTab.id);
+      return newTab.id;
+    },
+    [tabs]
+  );
 
   const loadTableTab = useCallback(
     async (id: string, database: string, table: string) => {
@@ -700,6 +773,7 @@ export function useWorkspace() {
     connectAndSave,
     updateAndConnect,
     removeConnection,
+    clearAllLocalData,
     selectConnection,
     runQuery,
     cancelRunningQuery,

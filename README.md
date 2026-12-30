@@ -2,7 +2,7 @@
   <img src="src/assets/rsql-logo-horizontal.png" alt="rSQL — Modern SQL IDE" width="360" />
 
   <p>
-    A fast, lightweight, keyboard-first desktop SQL client for Windows built with Rust, Tauri 2, and React 19.<br />
+    A fast, lightweight, keyboard-first desktop SQL client for Windows, macOS, and Linux built with Rust, Tauri 2, and React 19.<br />
     Connect to <strong>MySQL</strong>, <strong>PostgreSQL</strong>, and <strong>SQL Server</strong> without Electron bloat.
   </p>
 
@@ -10,12 +10,31 @@
     <a href="https://github.com/luiz0ar/rSQL/actions/workflows/ci.yml">
       <img src="https://github.com/luiz0ar/rSQL/actions/workflows/ci.yml/badge.svg" alt="CI" />
     </a>
+    <a href="https://github.com/luiz0ar/rSQL/releases/latest">
+      <img src="https://img.shields.io/github/v/release/luiz0ar/rSQL?label=Download&color=4F46E5" alt="Latest Release" />
+    </a>
     <img src="https://img.shields.io/badge/Rust-2024-4F46E5?style=flat&logo=rust&logoColor=white" alt="Rust 2024" />
     <img src="https://img.shields.io/badge/Tauri-2.x-6366F1?style=flat&logo=tauri&logoColor=white" alt="Tauri 2" />
     <img src="https://img.shields.io/badge/React-19-4F46E5?style=flat&logo=react&logoColor=white" alt="React 19" />
-    <img src="https://img.shields.io/badge/Platform-Windows-0A0E1A?style=flat" alt="Windows" />
+    <a href="LICENSE">
+      <img src="https://img.shields.io/badge/License-MIT-0A0E1A?style=flat" alt="MIT License" />
+    </a>
   </p>
 </div>
+
+---
+
+## Download
+
+Pre-built native installers (no Rust, Node, or runtime dependencies required) are published on [**GitHub Releases**](https://github.com/luiz0ar/rSQL/releases/latest):
+
+| Platform | Formats |
+| :--- | :--- |
+| **Windows (x64)** | `.exe` (NSIS installer), `.msi` |
+| **macOS (Apple Silicon & Intel)** | `.dmg` (`aarch64` & `x64`) |
+| **Linux (x64)** | `.AppImage`, `.deb`, `.rpm` |
+
+> **Note:** Open-source releases are currently unsigned, so Windows SmartScreen or macOS Gatekeeper may display an "unverified developer" prompt on first launch.
 
 ---
 
@@ -131,5 +150,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 - Product specification: [SPEC.md](SPEC.md)
 - Privacy & data handling (LGPD): [PRIVACY.md](PRIVACY.md)
+- Security policy: [SECURITY.md](SECURITY.md)
 - Architecture, conventions & ADRs: [AGENTS.md](AGENTS.md)
 - Brand identity system: [.agents/skills/branding/SKILL.md](.agents/skills/branding/SKILL.md)
+- License: [MIT](LICENSE)
